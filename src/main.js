@@ -18,8 +18,10 @@ import { beachAt } from './coast.js';
 import { Life } from './life.js';
 
 const canvas = document.getElementById('scene');
-const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
-renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+// Phones and short windows skip MSAA and use a smaller shadow map; the fill rate of a 4096 soft map dominates there.
+const compact = Math.min(window.innerWidth, window.innerHeight) <= 720;
+const renderer = new THREE.WebGLRenderer({ canvas, antialias: !compact, powerPreference: 'high-performance' });
+renderer.setPixelRatio(Math.min(window.devicePixelRatio, compact ? 1.5 : 2));
 renderer.setSize(window.innerWidth, window.innerHeight);
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
@@ -105,7 +107,7 @@ scene.environmentIntensity = 0.7;
 
 const sun = new THREE.DirectionalLight(0xffcf9c, 2.9);
 sun.castShadow = true;
-sun.shadow.mapSize.set(4096, 4096);
+sun.shadow.mapSize.set(compact ? 2048 : 4096, compact ? 2048 : 4096);
 Object.assign(sun.shadow.camera, { near: 1, far: 200 });
 sun.shadow.bias = -0.0004;
 sun.shadow.normalBias = 0.04;
@@ -136,6 +138,8 @@ const lamps = [
   [-1, 5.8, 0.6, 10, 9], [5.6, 5.8, -4.8, 10, 9], [5.6, 5.8, 4, 9, 9], [-6.6, 5.4, 0.6, 12, 10],
   [-6.3, 2.6, 9.8, 8, 8], [-6.4, 2.6, -10.3, 8, 8], [5.4, 2.6, 4.7, 8, 8], [10, 2.6, -6, 8, 8],
   [1.2, 2.6, -11.5, 12, 10], [7.4, 2.9, 11.2, 12, 11],
+  [-1.3, 2.15, -4.8, 6, 8], [-1.6, 2.05, -0.1, 6.5, 7.5], [4.45, 1.85, -6.0, 5.5, 5.5], [5.2, 1.9, -9.05, 4.0, 4.5],
+  [4.9, 1.48, -2.95, 4.5, 4.2], [-3.05, 0.42, -4.6, 2.8, 4.0],
 ];
 for (const [x, y, z, intensity, dist] of lamps) {
   const l = new THREE.PointLight(0xffd3a3, intensity, dist, 1.6);
@@ -161,7 +165,8 @@ const heli = new Helipad(scene, camera, player);
 const overlay = document.getElementById('overlay');
 const atlas = document.getElementById('atlas');
 const mapBtn = document.getElementById('map-btn');
-const roomLabel = document.getElementById('room');
+const placeLabel = document.getElementById('place');
+const metersLabel = document.getElementById('meters');
 const minimap = new Minimap(document.getElementById('map'), document.getElementById('atlas-map'));
 initTouch(player, canvas, document.getElementById('stick'));
 
@@ -178,7 +183,7 @@ function enter() {
   else player.lock();
 }
 document.getElementById('start').addEventListener('click', enter);
-document.getElementById('credit').textContent = `${attribution} · Sounds: freesound.org (CC0)`;
+document.getElementById('credit').textContent = `${attribution} · Sounds: freesound.org (CC0) · Textures: polyhaven.com (CC0)`;
 
 // Getting in and out of the cars: E on a keyboard, or the button that appears beside a car.
 const actBtn = document.getElementById('act');
@@ -266,19 +271,32 @@ document.getElementById('horn').addEventListener('click', () => garage.car && so
 const splashEl = document.getElementById('splash');
 let lastDistrict = '';
 let splashHide = 0;
+let splashHold = 0; // while this is in the future, place-name toasts must not cover an announcement
 function districtOf(place) {
   if (!place) return '';
   if (/^(Jacó|Playa |Pacific|Los Reyes|Garden)/.test(place)) return place.replace(/ ·.*/, '');
   if (INDOORS.has(place) || place === 'Stairs' || place === 'Second floor') return 'Home';
   return place;
 }
-function flashDistrict(name) {
-  if (!name || name === lastDistrict) return;
-  lastDistrict = name;
+function paintSplash(name) {
   splashEl.textContent = name;
   splashEl.classList.add('show');
   clearTimeout(splashHide);
-  splashHide = setTimeout(() => splashEl.classList.remove('show'), 2400);
+  splashHide = setTimeout(() => {
+    splashEl.classList.remove('show');
+    splashHold = 0;
+  }, 2400);
+}
+function flashDistrict(name) {
+  if (!name || name === lastDistrict || performance.now() < splashHold) return;
+  lastDistrict = name;
+  paintSplash(name);
+}
+// Souvenir and waypoint lines stay up for the full toast, even though the place name updates the same frame.
+function announce(name) {
+  if (!name) return;
+  splashHold = performance.now() + 2400;
+  paintSplash(name);
 }
 
 const haulEl = document.getElementById('haul');
@@ -437,10 +455,11 @@ function frame() {
   if (picked) {
     sound.chime();
     paintHaul();
-    flashDistrict(life.found === life.total ? 'All souvenirs found' : `Souvenir ${life.found} of ${life.total}`);
+    announce(life.found === life.total ? 'All souvenirs found' : `Souvenir ${life.found} of ${life.total}`);
   }
   traffic.crowd = life.crowd;
-  traffic.update(dt);
+  // The atlas freezes the player; leave the traffic where it is so cars do not drive into a frozen walker.
+  if (!minimap.wide) traffic.update(dt);
   if (minimap.wide) {
     if (heli.craft) heli.heli.spin(dt, heli.heli.airborne ? 1 : 0.1);
   } else if (heli.craft) heli.update(dt);
@@ -461,7 +480,7 @@ function frame() {
   const yaw = mapYaw();
   if (waypoint && Math.hypot(player.pos.x - waypoint.x, player.pos.z - waypoint.z) < 10) {
     waypoint = null;
-    flashDistrict('Waypoint reached');
+    announce('Waypoint reached');
   }
   gpsEl.hidden = !waypoint;
   if (waypoint) {
@@ -474,15 +493,17 @@ function frame() {
     : garage.car
       ? Math.abs(garage.car.speed)
       : 0;
-  const room = heli.craft
-    ? `${place} · ${Math.round(heli.heli.y - H.grade)} m · ${Math.round(speed * 3.6)} km/h`
-    : garage.car
-      ? `${place} · ${Math.round(speed * 3.6)} km/h`
-      : place;
-  if (room !== lastRoom) {
-    roomLabel.textContent = room;
-    lastRoom = room;
+  if (place !== lastRoom) {
+    placeLabel.textContent = place;
+    lastRoom = place;
   }
+  // Speed sits outside the live region so a screen reader is not spoken to on every km/h.
+  const meters = heli.craft
+    ? ` · ${Math.round(heli.heli.y - H.grade)} m · ${Math.round(speed * 3.6)} km/h`
+    : garage.car
+      ? ` · ${Math.round(speed * 3.6)} km/h`
+      : '';
+  if (metersLabel.textContent !== meters) metersLabel.textContent = meters;
   renderer.render(scene, camera);
 }
 renderer.setAnimationLoop(frame);

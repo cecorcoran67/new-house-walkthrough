@@ -264,7 +264,7 @@ export class Sound {
       this.car = car;
       this.craft = craft;
       this.gear = 0;
-      if (car) this.rpm = ENGINES[car.spec.engine].idleRpm + 500;
+      if (car && car.spec.engine !== 'electric') this.rpm = ENGINES[car.spec.engine].idleRpm + 500;
     }
     if (this.rotorGain) {
       const rpm = craft ? craft.rotor : 0;
@@ -279,6 +279,20 @@ export class Sound {
       this.radioSrc?.forEach((g, i) => set(g.gain, this.station === i + 1 ? 1 : 0, 0.08));
     }
     if (!car) return;
+
+    if (car.spec.engine === 'electric') {
+      for (const other of Object.values(ENGINES)) {
+        set(this.level[other.idle].gain, 0);
+        set(this.level[other.revs].gain, 0);
+      }
+      const pace = Math.min(1, Math.abs(car.speed) / car.spec.top);
+      set(this.engine.gain, 0.08 + pace * 0.4);
+      set(this.road.gain, pace ** 1.3 * (car.paved ? 0.55 : 0.85));
+      rate('road', 0.7 + pace * 0.45);
+      if (car.bump > 1) this.play('thud', Math.min(1, car.bump / 6) * 0.8);
+      car.bump = 0;
+      return;
+    }
 
     const e = ENGINES[car.spec.engine];
     const v = Math.abs(car.speed);

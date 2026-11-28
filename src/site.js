@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { M } from './materials.js';
-import { box, deco, clad, cylinder, addCollider, ledStrip } from './builder.js';
+import { box, deco, clad, cylinder, ledStrip } from './builder.js';
 import { sofa, plant, shrub, tree } from './props.js';
 import { H } from './house.js';
 
@@ -70,26 +70,6 @@ function carport(p) {
   // Planter greenery between the porch and the cars
   for (const z of [12.9, 13.6, 14.2]) plant(p, 3.35, 0.3, z, 0.9, false);
 
-  // Golf cart parked beside the store
-  const g = new THREE.Group();
-  const white = M.white;
-  const b = (x0, y0, z0, x1, y1, z1, m) => deco(g, x0, y0, z0, x1, y1, z1, m);
-  b(-0.6, 0.25, -1.2, 0.6, 0.45, 1.2, white);
-  b(-0.6, 0.45, 0.6, 0.6, 0.75, 1.2, white); // front cowl
-  b(-0.55, 0.45, -0.5, 0.55, 0.62, 0.1, M.fabricCream); // seat
-  b(-0.55, 0.62, -0.62, 0.55, 1.05, -0.5, M.fabricCream);
-  b(-0.6, 0.45, -1.2, 0.6, 0.6, -0.62, white); // rear deck
-  b(-0.65, 1.78, -1.1, 0.65, 1.84, 1.0, white); // canopy
-  for (const [x, z] of [[-0.58, 0.7], [0.58, 0.7], [-0.58, -1.0], [0.58, -1.0]]) b(x - 0.02, 0.45, z - 0.02, x + 0.02, 1.78, z + 0.02, M.black);
-  for (const [x, z] of [[-0.6, 0.8], [0.6, 0.8], [-0.6, -0.8], [0.6, -0.8]]) {
-    const w = new THREE.Mesh(new THREE.CylinderGeometry(0.23, 0.23, 0.18, 18), M.black);
-    w.rotation.z = Math.PI / 2;
-    w.position.set(x, 0.23, z);
-    g.add(w);
-  }
-  g.position.set(13.8, G, 11.2);
-  p.add(g);
-  addCollider(13.1, G, 9.9, 14.5, G + 1.8, 12.5);
 }
 
 function gazebo(p) {

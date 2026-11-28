@@ -20,7 +20,9 @@ export const walker = { on: false, x: 0, z: 0 };
 
 let blob = null;
 function blobShadow(s) {
-  const m = new THREE.Mesh(new THREE.PlaneGeometry(s.L + 1, s.W + 0.9), (blob ||= blobMaterial()));
+  const padL = s.bars ? 0.45 : 1;
+  const padW = s.bars ? 0.35 : 0.9;
+  const m = new THREE.Mesh(new THREE.PlaneGeometry(s.L + padL, s.W + padW), (blob ||= blobMaterial()));
   m.rotation.x = -Math.PI / 2;
   m.position.y = 0.02;
   return m;
@@ -88,7 +90,7 @@ export class Car {
 
   /** Show the cabin fittings and hide the tinted glass (or the reverse, for outside views). */
   cockpit(on) {
-    if (on && !this.interior) this.group.add((this.interior = buildInterior(this.spec)));
+    if (on && !this.interior && !this.spec.open) this.group.add((this.interior = buildInterior(this.spec)));
     if (this.interior) this.interior.visible = on;
     for (const g of this.glass) g.visible = !on;
   }
@@ -166,7 +168,16 @@ export class Car {
       w.grp.rotation.z -= d / s.wheelR;
       if (w.front) w.grp.rotation.y = this.steer;
     }
-    if (this.interior) this.interior.userData.steering.rotation.z = -this.steer * 7;
+    const spinner = this.interior?.userData.steering || this.group.userData.steering;
+    if (spinner) {
+      if (s.bars) spinner.rotation.y = this.steer;
+      else spinner.rotation.z = -this.steer * 7;
+    }
+    const leaner = this.group.userData.lean;
+    if (leaner) {
+      const target = Math.max(-0.32, Math.min(0.32, -this.steer * v * 0.065));
+      leaner.rotation.x += (target - leaner.rotation.x) * Math.min(1, dt * 8);
+    }
   }
 }
 
@@ -178,6 +189,8 @@ export class Garage {
       new Car(scene, 'tahoe', 5.05, 11.0),
       new Car(scene, 'bj30', 8.45, 10.8),
       new Car(scene, 'c8', 6.75, 16.55), // Corvette on the drive, next to the house
+      new Car(scene, 'cart', 13.8, 11.2, undefined, -Math.PI / 2), // golf cart beside the store, nose toward the street
+      new Car(scene, 'moped', 9.6, 17.4, undefined, -Math.PI / 2), // step-through on the drive, nose toward the street
     ];
     this.cars = [...this.homeCars]; // traffic.js adds the cars out on the estate, which can be driven too
     this.car = null; // the one being driven
@@ -210,6 +223,7 @@ export class Garage {
     if (!car) return false;
     this.car = car;
     car.bump = 0;
+    if (car.group.userData.stand) car.group.userData.stand.rotation.z = -1.25;
     this.chaseHeading = car.heading;
     Object.assign(this.player, { yaw: 0, pitch: 0 }); // now the look offset from straight ahead
     car.cockpit(!this.chase);
@@ -232,6 +246,8 @@ export class Garage {
     this.car.speed = 0;
     this.car.lights(false, false);
     this.car.cockpit(false);
+    if (this.car.group.userData.lean) this.car.group.userData.lean.rotation.x = 0;
+    if (this.car.group.userData.stand) this.car.group.userData.stand.rotation.z = 0;
     this.car = null;
   }
 
@@ -266,8 +282,9 @@ export class Garage {
       turn = Math.atan2(Math.sin(turn), Math.cos(turn));
       this.chaseHeading += turn * Math.min(1, dt * 4);
       const a = this.chaseHeading + player.yaw;
-      camera.position.set(car.x - Math.cos(a) * 7.5, FLOOR + 2.9 + player.pitch * 2, car.z + Math.sin(a) * 7.5);
-      camera.lookAt(car.x, FLOOR + 1.4, car.z);
+      const back = car.spec.bars ? 3.1 : car.spec.open ? 4.2 : 7.5;
+      camera.position.set(car.x - Math.cos(a) * back, FLOOR + (car.spec.bars ? 1.45 : car.spec.open ? 1.8 : 2.9) + player.pitch * 2, car.z + Math.sin(a) * back);
+      camera.lookAt(car.x, FLOOR + (car.spec.bars ? 0.85 : car.spec.open ? 0.9 : 1.4), car.z);
     } else {
       player.yaw = Math.max(-2.6, Math.min(2.6, player.yaw));
       car.group.updateMatrixWorld();

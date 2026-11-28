@@ -152,24 +152,78 @@ const grassTex = canvasTexture(512, (ctx, s) => {
   }
 }, 3);
 
-const marbleTex = canvasTexture(512, (ctx, s) => {
-  ctx.fillStyle = '#eeeae4';
+// Calacatta Gold marble slab: warm ivory stone with layered mineral clouds and delicate charcoal-gold veins.
+const marbleTex = canvasTexture(1024, (ctx, s) => {
+  ctx.fillStyle = '#f5f2ec';
   ctx.fillRect(0, 0, s, s);
-  for (let i = 0; i < 26; i++) {
-    ctx.strokeStyle = `rgba(${120 + rnd() * 40},${112 + rnd() * 30},${100 + rnd() * 30},${0.1 + rnd() * 0.3})`;
-    ctx.lineWidth = 0.6 + rnd() * 2.4;
-    ctx.beginPath();
-    let x = rnd() * s;
-    let y = 0;
-    ctx.moveTo(x, y);
-    while (y < s) {
-      x += rnd() * 70 - 30;
-      y += 20 + rnd() * 50;
-      ctx.lineTo(x, y);
-    }
-    ctx.stroke();
+  for (let i = 0; i < 48; i++) {
+    const x = rnd() * s;
+    const y = rnd() * s;
+    const g = ctx.createRadialGradient(x, y, 0, x, y, 50 + rnd() * 220);
+    const warm = rnd() > 0.35;
+    g.addColorStop(0, warm
+      ? `rgba(${218 + rnd() * 20},${210 + rnd() * 18},${196 + rnd() * 18},${0.10 + rnd() * 0.16})`
+      : `rgba(${182 + rnd() * 24},${182 + rnd() * 22},${186 + rnd() * 20},${0.08 + rnd() * 0.14})`);
+    g.addColorStop(1, 'rgba(245,242,236,0)');
+    ctx.fillStyle = g;
+    ctx.fillRect(0, 0, s, s);
   }
-}, 2);
+  // Primary diagonal mineral veins + soft halo + delicate branching gold/taupe sub-veins
+  for (let i = 0; i < 10; i++) {
+    let x = rnd() * s;
+    let y = -30;
+    const pts = [[x, y]];
+    while (y < s + 50) {
+      x += (rnd() - 0.38) * 115;
+      y += 32 + rnd() * 72;
+      pts.push([x, y]);
+    }
+    const drawVein = (width, color) => {
+      ctx.beginPath();
+      ctx.moveTo(pts[0][0], pts[0][1]);
+      for (let k = 1; k < pts.length; k++) {
+        const [px, py] = pts[k - 1];
+        const [nx, ny] = pts[k];
+        ctx.bezierCurveTo(px + (nx - px) * 0.4, py + 18, nx - (nx - px) * 0.3, ny - 18, nx, ny);
+      }
+      ctx.strokeStyle = color;
+      ctx.lineWidth = width;
+      ctx.stroke();
+    };
+    const isGold = i % 3 === 0;
+    drawVein(6 + rnd() * 8, isGold ? 'rgba(182,154,114,0.12)' : 'rgba(110,108,104,0.12)');
+    drawVein(1.1 + rnd() * 2.6, isGold ? 'rgba(148,118,78,0.34)' : `rgba(${72 + rnd() * 28},${70 + rnd() * 26},${68 + rnd() * 22},${0.32 + rnd() * 0.32})`);
+    // Fine hairline offshoot
+    if (pts.length > 3) {
+      const [bx, by] = pts[Math.floor(pts.length / 2)];
+      ctx.beginPath();
+      ctx.moveTo(bx, by);
+      ctx.quadraticCurveTo(bx + (rnd() - 0.5) * 140, by + 60, bx + (rnd() - 0.5) * 210, by + 130);
+      ctx.strokeStyle = isGold ? 'rgba(155,126,86,0.22)' : 'rgba(90,88,84,0.24)';
+      ctx.lineWidth = 0.8 + rnd() * 1.1;
+      ctx.stroke();
+    }
+  }
+  noise(ctx, s, 7000, 0.028);
+}, 1.9);
+
+// Subtle warm lime-wash architectural plaster so interior stucco walls read with soft tactile grain.
+const plasterTex = canvasTexture(512, (ctx, s) => {
+  ctx.fillStyle = '#f2eee7';
+  ctx.fillRect(0, 0, s, s);
+  for (let i = 0; i < 65; i++) {
+    const r = 35 + rnd() * 110;
+    const x = rnd() * s;
+    const y = rnd() * s;
+    const g = ctx.createRadialGradient(x, y, 0, x, y, r);
+    const v = rnd() > 0.5 ? 255 : 210;
+    g.addColorStop(0, `rgba(${v},${v - 3},${v - 8},0.07)`);
+    g.addColorStop(1, 'rgba(242,238,231,0)');
+    ctx.fillStyle = g;
+    ctx.fillRect(x - r, y - r, r * 2, r * 2);
+  }
+  noise(ctx, s, 6000, 0.026);
+}, 3.6);
 
 const pebbleTex = canvasTexture(512, (ctx, s) => {
   ctx.fillStyle = '#1d1f21';
@@ -191,23 +245,56 @@ const rugTex = canvasTexture(256, (ctx, s) => {
 
 const std = (o) => new THREE.MeshStandardMaterial(o);
 
+// CC0 scans from Poly Haven. World UVs are in metres, so `metres` is one tile of the scan.
+const texLoader = new THREE.TextureLoader();
+function pbrTexture(file, metres, srgb) {
+  const t = texLoader.load(`${import.meta.env.BASE_URL}textures/${file}`);
+  t.wrapS = t.wrapT = THREE.RepeatWrapping;
+  t.repeat.set(1 / metres, 1 / metres);
+  t.anisotropy = 8;
+  if (srgb) t.colorSpace = THREE.SRGBColorSpace;
+  return t;
+}
+function pbrMaterial({ name, metres, color = 0xffffff, roughness = 1, metalness = 0, clearcoat = 0, clearcoatRoughness = 0.25, env = 1, normalScale = 1, rotate = 0 }) {
+  const mat = new THREE.MeshPhysicalMaterial({
+    color,
+    map: pbrTexture(`${name}_diff.jpg`, metres, true),
+    normalMap: pbrTexture(`${name}_nor.jpg`, metres, false),
+    roughnessMap: pbrTexture(`${name}_rough.jpg`, metres, false),
+    roughness,
+    metalness,
+    clearcoat,
+    clearcoatRoughness,
+    envMapIntensity: env,
+  });
+  mat.normalScale.set(normalScale, normalScale);
+  if (rotate) {
+    for (const t of [mat.map, mat.normalMap, mat.roughnessMap]) {
+      t.center.set(0.5, 0.5);
+      t.rotation = rotate;
+    }
+  }
+  return mat;
+}
+
 export const M = {
-  stucco: std({ color: 0xf2efe9, roughness: 0.92 }),
-  ceiling: std({ color: 0xf6f3ee, roughness: 0.95 }),
-  slat: std({ map: slatTex, roughness: 0.62 }),
-  woodPanel: std({ map: panelTex, roughness: 0.5 }),
-  walnut: std({ map: panelTex, color: 0xb98d6f, roughness: 0.45 }),
+  stucco: std({ map: plasterTex, color: 0xf6f3ed, roughness: 0.90 }),
+  ceiling: std({ color: 0xf7f4ef, roughness: 0.94 }),
+  slat: std({ map: slatTex, roughness: 0.56 }),
+  woodPanel: std({ map: panelTex, roughness: 0.48 }),
+  walnut: pbrMaterial({ name: 'walnut', metres: 1.15, color: 0x946238, roughness: 0.58, env: 0.62, normalScale: 0.68, rotate: Math.PI / 2 }),
   deck: std({ map: plankTex, roughness: 0.7 }),
   stone: std({ map: stoneTex, roughness: 0.95 }),
   concrete: std({ map: concreteTex, roughness: 0.32, metalness: 0.05 }),
+  // Honed slab in the living, kitchen and upper rooms. The scan is matte; soft clearcoat is the architectural polish.
+  polished: pbrMaterial({ name: 'floor', metres: 3, color: 0xffe9d6, roughness: 0.32, clearcoat: 0.46, clearcoatRoughness: 0.16, env: 1.32, normalScale: 0.32 }),
   paving: std({ map: pavingTex, roughness: 0.85 }),
   grass: std({ map: grassTex, roughness: 1 }),
-  marble: std({ map: marbleTex, roughness: 0.18 }),
   pebble: std({ map: pebbleTex, roughness: 0.9 }),
-  rug: std({ map: rugTex, roughness: 1 }),
-  frame: std({ color: 0x1b1c1e, roughness: 0.45, metalness: 0.6 }),
-  steel: std({ color: 0xb9bcc0, roughness: 0.3, metalness: 0.9 }),
-  darkSteel: std({ color: 0x2a2c2f, roughness: 0.5, metalness: 0.7 }),
+  rug: pbrMaterial({ name: 'wool', metres: 0.5, color: 0xd8d1c7, roughness: 0.98, env: 0.22, normalScale: 0.55 }),
+  frame: std({ color: 0x1b1c1e, roughness: 0.42, metalness: 0.62 }),
+  steel: std({ color: 0xc2c5ca, roughness: 0.26, metalness: 0.92 }),
+  darkSteel: std({ color: 0x26282c, roughness: 0.44, metalness: 0.72 }),
   glass: new THREE.MeshPhysicalMaterial({
     color: 0xbfd6dd, roughness: 0.04, metalness: 0, transparent: true, opacity: 0.16,
     envMapIntensity: 1.6, side: THREE.DoubleSide, depthWrite: false,
@@ -215,12 +302,16 @@ export const M = {
   frosted: std({ color: 0xe6eef0, roughness: 0.6, transparent: true, opacity: 0.55, depthWrite: false }),
   water: new THREE.MeshPhysicalMaterial({ color: 0x3f9db0, roughness: 0.06, transparent: true, opacity: 0.78, envMapIntensity: 1.5 }),
   poolTile: std({ color: 0x8fc4cc, roughness: 0.4 }),
+  marble: new THREE.MeshPhysicalMaterial({
+    map: marbleTex, color: 0xfffcf8, roughness: 0.12, metalness: 0.04,
+    clearcoat: 0.72, clearcoatRoughness: 0.09, envMapIntensity: 1.35,
+  }),
   white: std({ color: 0xffffff, roughness: 0.6 }),
   black: std({ color: 0x0c0c0d, roughness: 0.35 }),
   screen: std({ color: 0x050506, roughness: 0.08, metalness: 0.4 }),
-  fabricGray: std({ color: 0x77747a, roughness: 0.95 }),
-  fabricCream: std({ color: 0xd9cdb8, roughness: 0.95 }),
-  fabricWhite: std({ color: 0xeeeae2, roughness: 0.95 }),
+  fabricGray: pbrMaterial({ name: 'wool', metres: 0.27, color: 0xd2ced6, roughness: 0.92, env: 0.35, normalScale: 0.7 }),
+  fabricCream: pbrMaterial({ name: 'jersey', metres: 0.26, color: 0xfff3e6, roughness: 0.92, env: 0.28, normalScale: 0.6 }),
+  fabricWhite: pbrMaterial({ name: 'jersey', metres: 0.26, color: 0xfffaf4, roughness: 0.9, env: 0.25, normalScale: 0.45 }),
   leather: std({ color: 0x5d5f63, roughness: 0.55 }),
   felt: std({ color: 0x1f8a43, roughness: 1 }),
   plant: std({ color: 0x3f7a35, roughness: 0.9 }),

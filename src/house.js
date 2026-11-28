@@ -58,6 +58,12 @@ function buildPlinth(root) {
   // Bedroom / stair timber floors
   deco(root, -8.9, 0, 7.1, -3.7, 0.012, 12.4, M.deck);
   deco(root, -8.9, 0, -12.9, -3.7, 0.012, -7.6, M.deck);
+  // Honed concrete where the renders show a polished slab: living, dining, kitchen, foyer, east rooms.
+  const polish = (x0, z0, x1, z1) => deco(root, x0, 0.002, z0, x1, 0.006, z1, M.polished);
+  polish(-3.48, -8.08, 3.05, 3.48);
+  polish(-0.35, 3.48, 3.05, 12.45);
+  polish(3.12, -9.55, 8.12, 7.45);
+  polish(8.12, -2.5, 12.0, 7.45);
 }
 
 function buildGroundWalls(g, root) {
@@ -168,7 +174,7 @@ function buildUpperWalls(u, root) {
 
 function slab(root, x0, z0, x1, z1) {
   box(root, x0, H.gc, z0, x1, H.f2 - 0.02, z1, M.ceiling, { collide: false });
-  deco(root, x0, H.f2 - 0.02, z0, x1, H.f2, z1, M.concrete);
+  deco(root, x0, H.f2 - 0.02, z0, x1, H.f2, z1, M.polished);
   addCollider(x0, H.gc, z0, x1, H.f2, z1);
 }
 

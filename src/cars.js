@@ -1,6 +1,8 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { M, drawnMaterial } from './materials.js';
+import { assembleMoped } from './moped.js';
+import { assembleGolfCart, assembleC8, assembleTahoe, assembleBJ30 } from './driveway_vehicles.js';
 
 // Procedural cars. Each is a side profile (lower body + cabin) extruded across its width, then
 // dressed with glass, wheels, lamps and trim. Local axes: +x = nose, y = up, z = width.
@@ -27,7 +29,7 @@ const SPECS = {
   tahoe: spec({
     name: 'Tahoe', L: 5.37, W: 2.06, Ht: 1.93, wb: 3.07, wheelR: 0.43, belt: 1.3, hood: 1.29, roof: 1.9,
     cowl: 1.42, wsTop: 2.0, rearTop: 0.34, rearBase: 0.07, noseDrop: 0.04,
-    paint: 0x040405, metalness: 0.15, env: 0.45, face: 'tahoe', bumper: 'clad', rails: true, engine: 'v8',
+    paint: 0x0e1014, metalness: 0.32, env: 0.95, face: 'tahoe', bumper: 'clad', rails: true, engine: 'v8',
   }),
 
   // ---- Everyday traffic
@@ -105,8 +107,15 @@ const steelWheel = new THREE.MeshStandardMaterial({ color: 0xd9d5c8, roughness: 
 const alloy = new THREE.MeshStandardMaterial({ color: 0x1a1b1d, roughness: 0.4, metalness: 0.8 });
 const gold = new THREE.MeshStandardMaterial({ color: 0xd4a437, roughness: 0.3, metalness: 0.9 });
 
+const paintCache = new Map();
 function paintMat(s) {
-  return new THREE.MeshPhysicalMaterial({ color: s.paint, roughness: 0.34, metalness: s.metalness, clearcoat: 1, clearcoatRoughness: 0.08, envMapIntensity: s.env });
+  const key = `${s.paint}|${s.metalness}|${s.env}`;
+  let mat = paintCache.get(key);
+  if (!mat) {
+    mat = new THREE.MeshPhysicalMaterial({ color: s.paint, roughness: 0.34, metalness: s.metalness, clearcoat: 1, clearcoatRoughness: 0.08, envMapIntensity: s.env });
+    paintCache.set(key, mat);
+  }
+  return mat;
 }
 
 function extrude(shape, width, mat, bevel = 0.04) {
@@ -307,14 +316,17 @@ function plainFace(g, s, base, tail, backup) {
   if (s.sign) bx(g, 0.14, 0.12, 0.4, -0.25, s.roof + 0.06, 0, new THREE.MeshStandardMaterial({ color: 0xf6c915, emissive: 0xf6c915, emissiveIntensity: 0.35, roughness: 0.4 }));
 }
 
-/**
- * Build a car. `paint` overrides the spec's colour. Returns { group, spec }; the group's userData
- * carries its wheels (for spinning and steering) and its tail and reversing lamp materials.
- */
-export function buildCar(kind, paint) {
-  const s = paint === undefined ? SPECS[kind] : { ...SPECS[kind], paint };
-  const g = new THREE.Group();
+/** One body of `kind`, kept off-scene and cloned per car. Tail lamps stay unique so one car can light up. */
+function assembleCar(kind) {
+  const shared = { tire, headlamp, tailLamp, backupLamp, carGlass };
+  if (kind === 'cart') return assembleGolfCart(shared);
+  if (kind === 'moped') return assembleMoped(shared);
+  const s = SPECS[kind];
   const paintwork = paintMat(s);
+  if (kind === 'c8') return assembleC8(s, paintwork, shared);
+  if (kind === 'tahoe') return assembleTahoe(s, paintwork, shared);
+  if (kind === 'bj30') return assembleBJ30(s, paintwork, shared);
+  const g = new THREE.Group();
   const tail = tailLamp.clone();
   const backup = backupLamp.clone();
   const hx = s.L / 2;
@@ -449,8 +461,73 @@ export function buildCar(kind, paint) {
     plainFace(g, s, base, tail, backup);
   }
   flatten(g);
-  g.userData.lamps = { tail, backup };
-  return { group: g, spec: s };
+  return { group: g, spec: s, paint: paintwork, tail, backup };
+}
+
+function childPath(root, node) {
+  const path = [];
+  for (let n = node; n && n !== root; n = n.parent) path.push(n.parent.children.indexOf(n));
+  return path.reverse();
+}
+
+function nodeAt(root, path) {
+  return path.reduce((n, i) => n.children[i], root);
+}
+
+function cloneCarTree(src, matOf) {
+  if (src.isMesh) {
+    const mat = Array.isArray(src.material) ? src.material.map(matOf) : matOf(src.material);
+    const m = new THREE.Mesh(src.geometry, mat);
+    m.receiveShadow = src.receiveShadow;
+    m.castShadow = src.castShadow;
+    m.position.copy(src.position);
+    m.quaternion.copy(src.quaternion);
+    m.scale.copy(src.scale);
+    return m;
+  }
+  const g = new THREE.Group();
+  g.position.copy(src.position);
+  g.quaternion.copy(src.quaternion);
+  g.scale.copy(src.scale);
+  for (const child of src.children) g.add(cloneCarTree(child, matOf));
+  return g;
+}
+
+const carTemplates = new Map();
+
+/**
+ * Build a car. `paint` overrides the spec's colour. Body geometry is shared by kind; the group's
+ * userData carries its wheels (for spinning and steering) and its tail and reversing lamp materials.
+ */
+export function buildCar(kind, paint) {
+  let tpl = carTemplates.get(kind);
+  if (!tpl) {
+    const built = assembleCar(kind);
+    tpl = {
+      ...built,
+      wheels: (built.group.userData.wheels || []).map(({ grp, front }) => ({
+        path: childPath(built.group, grp),
+        front,
+      })),
+      steering: built.group.userData.steering ? childPath(built.group, built.group.userData.steering) : null,
+      lean: built.group.userData.lean ? childPath(built.group, built.group.userData.lean) : null,
+      stand: built.group.userData.stand ? childPath(built.group, built.group.userData.stand) : null,
+    };
+    carTemplates.set(kind, tpl);
+  }
+  const s = paint === undefined ? tpl.spec : { ...tpl.spec, paint };
+  const paintwork = paintMat(s);
+  const tail = tailLamp.clone();
+  const backup = backupLamp.clone();
+  const group = cloneCarTree(tpl.group, (mat) => (
+    mat === tpl.paint ? paintwork : mat === tpl.tail ? tail : mat === tpl.backup ? backup : mat
+  ));
+  group.userData.wheels = tpl.wheels.map(({ path, front }) => ({ grp: nodeAt(group, path), front }));
+  group.userData.lamps = { tail, backup };
+  if (tpl.steering) group.userData.steering = nodeAt(group, tpl.steering);
+  if (tpl.lean) group.userData.lean = nodeAt(group, tpl.lean);
+  if (tpl.stand) group.userData.stand = nodeAt(group, tpl.stand);
+  return { group, spec: s };
 }
 
 function bowtie(g, x, y, z, facing) {
@@ -470,7 +547,9 @@ const liner = new THREE.MeshStandardMaterial({ color: 0xcfc8bc, roughness: 0.95 
 const display = new THREE.MeshStandardMaterial({ color: 0x0a0f18, emissive: 0x24384d, emissiveIntensity: 0.5, roughness: 0.2 });
 
 /** Where the driver's eyes are, in the car's local axes (left-hand drive: left is -z). */
-export const driverEye = (s) => new THREE.Vector3(s.L / 2 - s.wsTop - 0.42, Math.max(s.roof - 0.26, s.belt + 0.19), -0.38);
+export const driverEye = (s) => (s.eye
+  ? new THREE.Vector3(s.eye[0], s.eye[1], s.eye[2])
+  : new THREE.Vector3(s.L / 2 - s.wsTop - 0.42, Math.max(s.roof - 0.26, s.belt + 0.19), -0.38));
 
 /**
  * Cabin fittings as seen from the driver's seat: dash, wheel, pillars, headlining and seat tops.

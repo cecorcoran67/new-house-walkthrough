@@ -34,18 +34,38 @@ export function stool(p, x, z, dir, y = 0) {
   addCollider(x - 0.2, y, z - 0.2, x + 0.2, y + 0.8, z + 0.2);
 }
 
-/** Sofa centred at (x, z), `len` wide, facing `dir`. */
-export function sofa(p, x, z, dir, len, y = 0, mat = M.fabricGray, depth = 0.95) {
+/** Sofa centred at (x, z), `len` wide, facing `dir`. `channels` cuts the back into vertical ribs. */
+export function sofa(p, x, z, dir, len, y = 0, mat = M.fabricGray, depth = 0.95, channels = false) {
   const h = len / 2;
   const d = depth / 2;
   local(p, x, z, dir, -d, d, -h, h, y + 0.1, y + 0.42, mat); // base
-  local(p, x, z, dir, -d, -d + 0.24, -h, h, y + 0.42, y + 0.82, mat); // back
+  if (channels) {
+    const ribs = Math.max(4, Math.round(len / 0.22));
+    const span = len - 0.06;
+    const rw = span / ribs;
+    for (let i = 0; i < ribs; i++) {
+      const r0 = -h + 0.03 + i * rw;
+      local(p, x, z, dir, -d, -d + 0.26, r0 + 0.014, r0 + rw - 0.014, y + 0.42, y + 0.86, mat);
+    }
+  } else {
+    local(p, x, z, dir, -d, -d + 0.24, -h, h, y + 0.42, y + 0.82, mat); // back
+  }
   local(p, x, z, dir, -d, d, -h, -h + 0.2, y + 0.42, y + 0.64, mat); // arms
   local(p, x, z, dir, -d, d, h - 0.2, h, y + 0.42, y + 0.64, mat);
-  const n = Math.max(2, Math.round((len - 0.4) / 0.8));
-  const w = (len - 0.4) / n;
-  for (let i = 0; i < n; i++) {
-    local(p, x, z, dir, -d + 0.24, d - 0.02, -h + 0.2 + i * w + 0.015, -h + 0.2 + (i + 1) * w - 0.015, y + 0.42, y + 0.52, mat);
+  if (channels) {
+    const ribs = Math.max(3, Math.round((len - 0.36) / 0.34));
+    const span = len - 0.4;
+    const rw = span / ribs;
+    for (let i = 0; i < ribs; i++) {
+      const r0 = -h + 0.2 + i * rw;
+      local(p, x, z, dir, -d + 0.26, d - 0.04, r0 + 0.012, r0 + rw - 0.012, y + 0.42, y + 0.54, mat);
+    }
+  } else {
+    const n = Math.max(2, Math.round((len - 0.4) / 0.8));
+    const w = (len - 0.4) / n;
+    for (let i = 0; i < n; i++) {
+      local(p, x, z, dir, -d + 0.24, d - 0.02, -h + 0.2 + i * w + 0.015, -h + 0.2 + (i + 1) * w - 0.015, y + 0.42, y + 0.52, mat);
+    }
   }
   for (const [f, r] of [[-d + 0.08, -h + 0.08], [-d + 0.08, h - 0.08], [d - 0.08, -h + 0.08], [d - 0.08, h - 0.08]]) {
     local(p, x, z, dir, f - 0.025, f + 0.025, r - 0.025, r + 0.025, y, y + 0.1, M.walnut);
@@ -55,8 +75,8 @@ export function sofa(p, x, z, dir, len, y = 0, mat = M.fabricGray, depth = 0.95)
   addCollider(x - (alongX ? h : d), y, z - (alongX ? d : h), x + (alongX ? h : d), y + 0.8, z + (alongX ? d : h));
 }
 
-export function armchair(p, x, z, dir, y = 0, mat = M.fabricCream) {
-  sofa(p, x, z, dir, 0.9, y, mat, 0.85);
+export function armchair(p, x, z, dir, y = 0, mat = M.fabricCream, channels = false) {
+  sofa(p, x, z, dir, 0.9, y, mat, 0.85, channels);
 }
 
 /** Table: slab top on four legs. */
@@ -183,20 +203,59 @@ export function tree(p, x, y, z, h = 7) {
   }
 }
 
-/** Abstract swirl painting like the one in the foyer. */
-const swirlArt = drawnMaterial(256, 256, (ctx, w, h) => {
-  ctx.fillStyle = '#16102a';
+/** Gallery-grade textured minimalist abstract canvas in warm earth & charcoal tones. */
+const swirlArt = drawnMaterial(512, 512, (ctx, w, h) => {
+  // Warm raw-linen gallery ground
+  const bg = ctx.createLinearGradient(0, 0, w, h);
+  bg.addColorStop(0, '#ebe3d5');
+  bg.addColorStop(0.55, '#e2d7c5');
+  bg.addColorStop(1, '#d5c7b2');
+  ctx.fillStyle = bg;
   ctx.fillRect(0, 0, w, h);
-  const cols = ['#e3447a', '#f2a03d', '#4ac0d9', '#8a54d6', '#f6e04a', '#39b06b'];
-  for (let i = 0; i < 46; i++) {
-    ctx.strokeStyle = cols[i % cols.length];
-    ctx.globalAlpha = 0.75;
-    ctx.lineWidth = 3;
-    ctx.beginPath();
-    ctx.arc(w * 0.5, h * 1.05, 20 + i * 5.2, Math.PI * 1.05, Math.PI * 1.95);
-    ctx.stroke();
+
+  // Subtle canvas weave & gesso impasto brush texture
+  for (let i = 0; i < 3200; i++) {
+    const x = (i * 173) % w;
+    const y = (i * 97) % h;
+    ctx.fillStyle = i % 2 ? 'rgba(255,252,246,0.14)' : 'rgba(130,114,94,0.08)';
+    ctx.fillRect(x, y, 10 + (i % 18), 2);
   }
-});
+  // Sculptural organic ochre & terracotta architectural arch
+  ctx.fillStyle = 'rgba(178, 114, 72, 0.78)';
+  ctx.beginPath();
+  ctx.arc(w * 0.42, h * 0.62, w * 0.34, Math.PI, 0);
+  ctx.lineTo(w * 0.76, h * 0.88);
+  ctx.lineTo(w * 0.08, h * 0.88);
+  ctx.closePath();
+  ctx.fill();
+
+  // Warm sand overlapping monolith
+  ctx.fillStyle = 'rgba(216, 198, 172, 0.88)';
+  ctx.beginPath();
+  ctx.arc(w * 0.65, h * 0.46, w * 0.24, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Deep espresso / charcoal sweeping calligraphic stroke
+  ctx.strokeStyle = 'rgba(34, 30, 28, 0.88)';
+  ctx.lineWidth = 26;
+  ctx.lineCap = 'round';
+  ctx.beginPath();
+  ctx.moveTo(w * 0.16, h * 0.74);
+  ctx.bezierCurveTo(w * 0.32, h * 0.24, w * 0.62, h * 0.22, w * 0.84, h * 0.64);
+  ctx.stroke();
+
+  // Fine gold-leaf accent arc
+  ctx.strokeStyle = 'rgba(196, 158, 92, 0.75)';
+  ctx.lineWidth = 5;
+  ctx.beginPath();
+  ctx.arc(w * 0.52, h * 0.56, w * 0.29, Math.PI * 1.15, Math.PI * 1.85);
+  ctx.stroke();
+
+  // Thin crisp linen mat border inside frame
+  ctx.strokeStyle = 'rgba(248, 244, 236, 0.9)';
+  ctx.lineWidth = 18;
+  ctx.strokeRect(9, 9, w - 18, h - 18);
+}, { material: { roughness: 0.78 } });
 
 const landscapeArt = drawnMaterial(256, 160, (ctx, w, h) => {
   const g = ctx.createLinearGradient(0, 0, 0, h);

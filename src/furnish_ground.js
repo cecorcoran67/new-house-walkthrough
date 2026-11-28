@@ -3,85 +3,15 @@ import { box, deco, cylinder, downlight, ledStrip } from './builder.js';
 import {
   chair, stool, sofa, armchair, table, bed, tv, toilet, vanity, shelves, plant, shrub, art, pendant, showerScreen, rainShower,
 } from './props.js';
+import { furnishHeroLiving, furnishHeroKitchen } from './interior_hero.js';
 
 export function furnishGround(p) {
-  living(p);
-  kitchen(p);
+  furnishHeroLiving(p);
+  furnishHeroKitchen(p);
   entry(p);
   eastWing(p);
   bedrooms(p);
   terrace(p);
-}
-
-function living(p) {
-  // Lounge group in front of the slat TV wall
-  deco(p, -2.8, 0, -7.3, 2.4, 0.012, -2.9, M.rug);
-  sofa(p, -1.15, -3.2, 'n', 2.9);
-  sofa(p, 1.8, -5.3, 'w', 2.6);
-  armchair(p, -1.7, -7.25, 's');
-  armchair(p, -0.55, -7.25, 's');
-  table(p, -1.5, -5.75, -0.3, -4.85, 0.38, 0, M.walnut, M.black, 0.05);
-  tv(p, 'z', -3.46, -5.7, -3.7, 1.25, 2.35);
-  box(p, -3.48, 0.28, -6.2, -3.02, 0.62, -3.0, M.walnut); // stops short of the flush door
-  deco(p, -3.48, 0.62, -6.2, -3.02, 0.65, -3.0, M.black);
-  plant(p, -3.2, 0.65, -3.4, 0.7);
-
-  // Dining for eight beside the courtyard window
-  table(p, -2.2, -1.5, -1.0, 1.3, 0.76);
-  for (const z of [-1.05, -0.1, 0.85]) {
-    chair(p, -2.55, z, 'e');
-    chair(p, -0.65, z, 'w');
-  }
-  chair(p, -1.6, -1.85, 's');
-  chair(p, -1.6, 1.65, 'n');
-  for (const z of [-0.8, 0.6]) {
-    deco(p, -1.75, 0.76, z - 0.15, -1.45, 0.77, z + 0.15, M.fabricGray);
-    cylinder(p, -1.6, 0.77, z, 0.06, 0.12, M.glowSoft, { seg: 10 });
-  }
-  plant(p, -1.6, 0.76, -0.1, 0.55);
-
-  // Cove lighting where the white wall meets the slats, ceiling spots under the lounge slab
-  ledStrip(p, -3.46, 3.0, -8, -3.42, -2.5);
-  for (const x of [-2, 0.3, 2]) for (const z of [-1.2, 1.4]) downlight(p, x, 3.0, z);
-}
-
-function kitchen(p) {
-  // Island: walnut carcass, waterfall marble top, four stools on the living-room side
-  box(p, 3.95, 0, -7.7, 4.95, 0.9, -4.4, M.walnut);
-  deco(p, 3.75, 0.9, -7.8, 5.05, 0.96, -4.3, M.marble);
-  deco(p, 3.75, 0, -7.8, 5.05, 0.9, -7.72, M.marble);
-  for (const z of [-7.2, -6.4, -5.6, -4.8]) {
-    stool(p, 3.45, z, 'e');
-    pendant(p, 4.4, z, 3.0, 1.95);
-  }
-  cylinder(p, 4.6, 0.96, -6.6, 0.014, 0.32, M.chrome);
-  deco(p, 4.3, 0.955, -7.0, 4.9, 0.965, -6.4, M.steel);
-
-  // Sink run under the terrace window
-  box(p, 3.15, 0, -9.38, 7.35, 0.9, -8.8, M.walnut);
-  deco(p, 3.15, 0.9, -9.38, 7.35, 0.94, -8.78, M.marble);
-  deco(p, 5.0, 0.935, -9.3, 5.8, 0.945, -8.9, M.steel);
-  cylinder(p, 5.4, 0.94, -9.32, 0.016, 0.34, M.chrome);
-
-  // Tall wall: ovens, fridge, walnut pantry fronts, upper cabinets with under-lighting
-  box(p, 7.3, 0, -9.38, 7.9, 2.45, -3.5, M.walnut);
-  deco(p, 7.27, 0.75, -6.6, 7.3, 1.35, -5.95, M.darkSteel);
-  deco(p, 7.27, 1.4, -6.6, 7.3, 2.0, -5.95, M.darkSteel);
-  deco(p, 7.26, 0.05, -5.8, 7.3, 2.1, -4.85, M.steel);
-  deco(p, 7.24, 0.9, -5.36, 7.26, 1.6, -5.33, M.chrome);
-  deco(p, 7.26, 0.05, -4.8, 7.3, 2.1, -3.85, M.steel);
-  ledStrip(p, 7.0, 2.45, -9.3, 7.3, -3.5);
-
-  // Coffee bar on the pantry wall
-  box(p, 3.3, 0, -3.1, 6.5, 0.9, -2.6, M.walnut);
-  deco(p, 3.3, 0.9, -3.12, 6.5, 0.94, -2.6, M.marble);
-  deco(p, 3.3, 0.94, -2.63, 6.5, 2.4, -2.6, M.marble);
-  for (const y of [1.45, 1.9]) {
-    deco(p, 3.5, y, -2.85, 6.3, y + 0.04, -2.62, M.walnut);
-    for (let i = 0; i < 6; i++) cylinder(p, 3.8 + i * 0.45, y + 0.04, -2.74, 0.045, 0.1, i % 2 ? M.white : M.plant, { seg: 10 });
-  }
-  box(p, 5.6, 0.94, -2.95, 5.9, 1.32, -2.68, M.black, { collide: false });
-  for (const x of [4, 5.5, 7]) for (const z of [-8, -5.5]) downlight(p, x, 3.0, z);
 }
 
 function entry(p) {
