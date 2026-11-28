@@ -3,6 +3,7 @@ import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js
 import { M, drawnMaterial } from './materials.js';
 import { assembleMoped } from './moped.js';
 import { assembleGolfCart, assembleC8, assembleTahoe, assembleBJ30 } from './driveway_vehicles.js';
+import { assembleGTCar } from './gtcar.js';
 
 // Procedural cars. Each is a side profile (lower body + cabin) extruded across its width, then
 // dressed with glass, wheels, lamps and trim. Local axes: +x = nose, y = up, z = width.
@@ -500,6 +501,10 @@ const carTemplates = new Map();
  * userData carries its wheels (for spinning and steering) and its tail and reversing lamp materials.
  */
 export function buildCar(kind, paint) {
+  if (kind === 'gt') {
+    const { group, spec } = assembleGTCar();
+    return { group, spec };
+  }
   let tpl = carTemplates.get(kind);
   if (!tpl) {
     const built = assembleCar(kind);

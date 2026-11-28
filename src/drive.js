@@ -75,6 +75,13 @@ export class Car {
     tail.emissive.setHex(brake ? 0xff2a14 : 0x9c0a06);
     tail.emissiveIntensity = brake ? 2.6 : 0.7;
     backup.emissiveIntensity = reverse ? 2.2 : 0;
+    const extras = this.group.userData.brakeMaterials;
+    if (extras) {
+      for (const m of extras) {
+        m.emissive.setHex(brake ? 0xff2a14 : 0x9c0a06);
+        m.emissiveIntensity = brake ? 2.8 : 0.65;
+      }
+    }
   }
 
   /** Steering lock available at the current speed: less when fast, so cornering grip stays the same. */
@@ -93,6 +100,7 @@ export class Car {
     if (on && !this.interior && !this.spec.open) this.group.add((this.interior = buildInterior(this.spec)));
     if (this.interior) this.interior.visible = on;
     for (const g of this.glass) g.visible = !on;
+    this.group.userData.onCockpit?.(on);
   }
 
   /** Point (lx along the nose, lz to the right) in world x/z. */
@@ -171,8 +179,9 @@ export class Car {
     const spinner = this.interior?.userData.steering || this.group.userData.steering;
     if (spinner) {
       if (s.bars) spinner.rotation.y = this.steer;
-      else spinner.rotation.z = -this.steer * 7;
+      else spinner.rotation.z = -this.steer * (s.steerRatio ?? 7);
     }
+    this.group.userData.onDrive?.({ speed: v, throttle, brake: braking, steer: this.steer, dt });
     const leaner = this.group.userData.lean;
     if (leaner) {
       const target = Math.max(-0.32, Math.min(0.32, -this.steer * v * 0.065));
@@ -190,7 +199,8 @@ export class Garage {
       new Car(scene, 'bj30', 8.45, 10.8),
       new Car(scene, 'c8', 6.75, 16.55), // Corvette on the drive, next to the house
       new Car(scene, 'cart', 13.8, 11.2, undefined, -Math.PI / 2), // golf cart beside the store, nose toward the street
-      new Car(scene, 'moped', 9.6, 17.4, undefined, -Math.PI / 2), // step-through on the drive, nose toward the street
+      new Car(scene, 'moped', 9.1, 17.4, undefined, -Math.PI / 2), // step-through on the drive, nose toward the street
+      new Car(scene, 'gt', 11.75, 18.6, undefined, -Math.PI / 2), // black GT race car on the drive, nose toward the street
     ];
     this.cars = [...this.homeCars]; // traffic.js adds the cars out on the estate, which can be driven too
     this.car = null; // the one being driven
@@ -282,9 +292,11 @@ export class Garage {
       turn = Math.atan2(Math.sin(turn), Math.cos(turn));
       this.chaseHeading += turn * Math.min(1, dt * 4);
       const a = this.chaseHeading + player.yaw;
-      const back = car.spec.bars ? 3.1 : car.spec.open ? 4.2 : 7.5;
-      camera.position.set(car.x - Math.cos(a) * back, FLOOR + (car.spec.bars ? 1.45 : car.spec.open ? 1.8 : 2.9) + player.pitch * 2, car.z + Math.sin(a) * back);
-      camera.lookAt(car.x, FLOOR + (car.spec.bars ? 0.85 : car.spec.open ? 0.9 : 1.4), car.z);
+      const back = car.spec.chaseBack ?? (car.spec.bars ? 3.1 : car.spec.open ? 4.2 : 7.5);
+      const high = car.spec.chaseHigh ?? (car.spec.bars ? 1.45 : car.spec.open ? 1.8 : 2.9);
+      const look = car.spec.chaseLook ?? (car.spec.bars ? 0.85 : car.spec.open ? 0.9 : 1.4);
+      camera.position.set(car.x - Math.cos(a) * back, FLOOR + high + player.pitch * 2, car.z + Math.sin(a) * back);
+      camera.lookAt(car.x, FLOOR + look, car.z);
     } else {
       player.yaw = Math.max(-2.6, Math.min(2.6, player.yaw));
       car.group.updateMatrixWorld();
