@@ -6,6 +6,7 @@ import { addObb, setFence, insideFence, pointInPolygon, solidAt } from './obstac
 import { H } from './house.js';
 import { helipadPrecinct } from './heli.js';
 import { buildCoast } from './coast.js';
+import { buildInstancedForest } from './trees.js';
 
 // The Los Reyes neighbourhood around the house: real streets, boundary and landscape from
 // OpenStreetMap (see scripts/build-map.mjs), with stand-in houses and trees. Everything is
@@ -367,24 +368,7 @@ function buildTrees(scene) {
     }
   }
 
-  const trunkGeo = new THREE.CylinderGeometry(0.16, 0.26, 1, 6, 1, true).translate(0, 0.5, 0);
-  const trunks = instanced(scene, trunkGeo, M.trunk, trees.length);
-  const crowns = instanced(scene, new THREE.IcosahedronGeometry(1, 1), new THREE.MeshStandardMaterial({ roughness: 0.95, flatShading: true }), trees.length);
-  const o = new THREE.Object3D();
-  const color = new THREE.Color();
-  trees.forEach((t, i) => {
-    const trunkH = t.h * 0.45;
-    o.rotation.set(0, rnd() * 6.28, 0);
-    o.position.set(t.x, G, t.z);
-    o.scale.set(t.h / 7, trunkH, t.h / 7);
-    o.updateMatrix();
-    trunks.setMatrixAt(i, o.matrix);
-    o.position.y = G + trunkH + t.r * 0.55;
-    o.scale.set(t.r, t.r * 0.85, t.r);
-    o.updateMatrix();
-    crowns.setMatrixAt(i, o.matrix);
-    crowns.setColorAt(i, color.setHSL(0.27 + rnd() * 0.06, 0.38 + rnd() * 0.15, 0.2 + rnd() * 0.09));
-  });
+  buildInstancedForest(scene, trees, G, rnd);
   return trees.length;
 }
 

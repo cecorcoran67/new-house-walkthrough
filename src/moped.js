@@ -435,7 +435,7 @@ function makePlateMat() {
 export function assembleMoped(shared) {
   const spec = {
     name: 'moped', L: 1.94, W: 0.74, Ht: 1.18, wb: FRONT_X - REAR_X, wheelR: R,
-    top: 15.5, accel: 5.2, engine: 'i4', open: true, bars: true,
+    top: 15.5, accel: 5.2, engine: 'moped', open: true, bars: true,
     paint: 0xb81d24, metalness: 0.38, env: 0.95,
     eye: [-0.14, 1.32, 0],
   };

@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { M, drawnMaterial } from './materials.js';
 import { box, deco, cylinder, addCollider } from './builder.js';
+import { buildHeroTree } from './trees.js';
 
 // Furniture is assembled from boxes in world coordinates. "dir" is the compass
 // direction a piece faces: n = -z (pool), s = +z (street), e = +x, w = -x.
@@ -193,14 +194,7 @@ export function shrub(p, x, y, z, r = 0.5, mat = M.plantDark) {
 }
 
 export function tree(p, x, y, z, h = 7) {
-  cylinder(p, x, y, z, 0.22, h * 0.5, M.trunk, { rTop: 0.14, collide: true, seg: 8 });
-  const blobs = [[0, 0.62, 0, 0.3], [0.2, 0.74, 0.1, 0.24], [-0.18, 0.72, -0.12, 0.25], [0.02, 0.86, -0.04, 0.2]];
-  for (const [bx, by, bz, br] of blobs) {
-    const m = new THREE.Mesh(new THREE.IcosahedronGeometry(h * br, 1), by > 0.8 ? M.plant : M.plantDark);
-    m.position.set(x + bx * h, y + by * h, z + bz * h);
-    m.castShadow = true;
-    p.add(m);
-  }
+  buildHeroTree(p, x, y, z, h);
 }
 
 /** Gallery-grade textured minimalist abstract canvas in warm earth & charcoal tones. */

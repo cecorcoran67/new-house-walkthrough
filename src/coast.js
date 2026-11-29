@@ -3,6 +3,7 @@ import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js
 import { M, colorMat } from './materials.js';
 import { pointInPolygon, addObb } from './obstacles.js';
 import { H } from './house.js';
+import { buildInstancedCoastTrees } from './trees.js';
 
 // The real Jacó / Herradura / Hermosa strand sits ~52 km southwest of Los Reyes. The helicopter
 // cannot cover that in a walkthrough, so the playable Pacific is a two-minute hop on that same
@@ -142,18 +143,6 @@ function palapas(scene) {
   addMerged(scene, roofs, colorMat(0xc4a15a, 0.95), G);
 }
 
-function palmCrownGeo() {
-  const geos = [];
-  for (let i = 0; i < 8; i++) {
-    const g = new THREE.BoxGeometry(0.38, 0.07, 3.6);
-    g.translate(0, -0.2, 1.55);
-    g.rotateX(0.68);
-    g.rotateY((i / 8) * Math.PI * 2);
-    geos.push(g);
-  }
-  return mergeGeometries(geos);
-}
-
 function palmsAndJungle(scene) {
   const palms = [];
   for (let along = -920; along <= 920; along += 16 + rnd() * 10) {
@@ -174,43 +163,7 @@ function palmsAndJungle(scene) {
     const [x, z] = at(along, out);
     jungle.push({ x, z, h: 8 + rnd() * 7 });
   }
-  const trunkGeo = new THREE.CylinderGeometry(0.16, 0.28, 1, 6, 1, true).translate(0, 0.5, 0);
-  const palmTrunks = new THREE.InstancedMesh(trunkGeo, M.trunk, palms.length);
-  const fronds = new THREE.InstancedMesh(palmCrownGeo(), colorMat(0x3f7a35, 0.95), palms.length);
-  const trees = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(1, 1), new THREE.MeshStandardMaterial({ roughness: 0.95, flatShading: true }), jungle.length);
-  const jungleTrunks = new THREE.InstancedMesh(trunkGeo, M.trunk, jungle.length);
-  palmTrunks.castShadow = fronds.castShadow = trees.castShadow = jungleTrunks.castShadow = true;
-  scene.add(palmTrunks, fronds, trees, jungleTrunks);
-  const o = new THREE.Object3D();
-  const color = new THREE.Color();
-  palms.forEach((t, i) => {
-    o.rotation.set(t.lean, rnd() * 6.28, t.lean * 0.4);
-    o.position.set(t.x, G, t.z);
-    o.scale.set(1, t.h, 1);
-    o.updateMatrix();
-    palmTrunks.setMatrixAt(i, o.matrix);
-    o.position.y = G + t.h;
-    o.scale.set(1.15, 1.15, 1.15);
-    o.updateMatrix();
-    fronds.setMatrixAt(i, o.matrix);
-    fronds.setColorAt(i, color.setHSL(0.27 + rnd() * 0.05, 0.5, 0.28 + rnd() * 0.08));
-    addObb(t.x, t.z, 0.28, 0.28, 0, G, G + 2.2);
-  });
-  fronds.instanceColor.needsUpdate = true;
-  jungle.forEach((t, i) => {
-    const trunkH = t.h * 0.45;
-    o.rotation.set(0, rnd() * 6.28, 0);
-    o.position.set(t.x, G, t.z);
-    o.scale.set(t.h / 7, trunkH, t.h / 7);
-    o.updateMatrix();
-    jungleTrunks.setMatrixAt(i, o.matrix);
-    o.position.y = G + trunkH + t.h * 0.28;
-    o.scale.set(t.h * 0.3, t.h * 0.28, t.h * 0.3);
-    o.updateMatrix();
-    trees.setMatrixAt(i, o.matrix);
-    trees.setColorAt(i, color.setHSL(0.28 + rnd() * 0.05, 0.42, 0.18 + rnd() * 0.08));
-  });
-  trees.instanceColor.needsUpdate = true;
+  buildInstancedCoastTrees(scene, palms, jungle, G, rnd, addObb);
 }
 
 function offsetLocal(geo, lx, ly, lz, yaw) {

@@ -35,7 +35,7 @@ export const GT_SPEC = {
   seats: 1,
   top: 40,
   accel: 13.5,
-  engine: 'v8',
+  engine: 'gt3',
   pace: 14,
   // Custom HD first-person race cockpit (swaps in on cockpit view while keeping real exterior/cage).
   open: true,
