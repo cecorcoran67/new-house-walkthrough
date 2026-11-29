@@ -716,89 +716,220 @@ function paintPlayfield(ctx, w, h) {
   ctx.fillText('WILLIAMS', slX * 0.5, apTop + 80);
 }
 
-// ---------- Classic 1976 EM Audio Synthesizer ----------
+// ---------- Classic 1976 Williams Electromechanical Audio Synthesizer ----------
+// Shares the app's unlocked WebAudio context & master limiter (src/sound.js)
+// so Safari autoplay unlock, M-key mute, and tab-hide pause work automatically.
 
 class PinAudio {
   constructor(sound) {
     this.sound = sound;
-    this.ctx = null;
+    this.lastBounceAt = 0;
   }
 
-  ensure() {
-    if (this.sound?.muted) return null;
-    if (!this.ctx) {
-      const AC = window.AudioContext || window.webkitAudioContext;
-      if (!AC) return null;
-      this.ctx = new AC();
-    }
-    if (this.ctx.state === 'suspended') this.ctx.resume().catch(() => {});
-    return this.ctx;
+  ctxOut() {
+    if (!this.sound || this.sound.muted) return null;
+    if (!this.sound.ctx) this.sound.unlock();
+    const ctx = this.sound.ctx;
+    if (!ctx) return null;
+    if (ctx.state === 'suspended' && !document.hidden) ctx.resume().catch(() => {});
+    return { ctx, out: this.sound.master || ctx.destination, noise: this.sound.noiseBuf };
   }
 
-  tone(freq, dur, gain = 0.08, type = 'triangle', freqEnd = freq) {
-    const ctx = this.ensure();
-    if (!ctx) return;
-    const now = ctx.currentTime;
+  tone(freq, dur, vol = 0.18, type = 'triangle', freqEnd = freq, delay = 0) {
+    const a = this.ctxOut();
+    if (!a) return;
+    const { ctx, out } = a;
+    const t0 = ctx.currentTime + delay;
     const osc = ctx.createOscillator();
     const g = ctx.createGain();
     osc.type = type;
-    osc.frequency.setValueAtTime(freq, now);
-    if (freqEnd !== freq) osc.frequency.exponentialRampToValueAtTime(Math.max(40, freqEnd), now + dur);
-    g.gain.setValueAtTime(0.0001, now);
-    g.gain.linearRampToValueAtTime(gain, now + 0.004);
-    g.gain.exponentialRampToValueAtTime(0.0001, now + dur);
+    osc.frequency.setValueAtTime(freq, t0);
+    if (freqEnd !== freq) {
+      osc.frequency.exponentialRampToValueAtTime(Math.max(28, freqEnd), t0 + dur);
+    }
+    g.gain.setValueAtTime(0.0001, t0);
+    g.gain.linearRampToValueAtTime(vol, t0 + 0.003);
+    g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
     osc.connect(g);
-    g.connect(ctx.destination);
-    osc.start(now);
-    osc.stop(now + dur + 0.015);
+    g.connect(out);
+    osc.start(t0);
+    osc.stop(t0 + dur + 0.02);
   }
 
-  // Authentic Williams 3-bar EM chime box (low/mid/high xylophone bell resonance)
-  chime(tier = 1) {
-    const freqs = [587.3, 880, 1174.7, 1568]; // D5, A5, D6, G6
-    const f = freqs[Math.min(freqs.length - 1, tier)];
-    this.tone(f, 0.24, 0.075, 'sine');
-    this.tone(f * 2.01, 0.11, 0.025, 'triangle');
+  snap(freq = 1200, dur = 0.04, vol = 0.22, q = 1.6, delay = 0) {
+    const a = this.ctxOut();
+    if (!a || !a.noise) return;
+    const { ctx, out, noise } = a;
+    const t0 = ctx.currentTime + delay;
+    const src = ctx.createBufferSource();
+    src.buffer = noise;
+    const bp = ctx.createBiquadFilter();
+    bp.type = 'bandpass';
+    bp.frequency.setValueAtTime(freq, t0);
+    bp.Q.value = q;
+    const g = ctx.createGain();
+    g.gain.setValueAtTime(0.0001, t0);
+    g.gain.linearRampToValueAtTime(vol, t0 + 0.002);
+    g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
+    src.connect(bp);
+    bp.connect(g);
+    g.connect(out);
+    src.start(t0, Math.random() * 0.4, dur + 0.02);
   }
 
-  flipper() {
-    this.tone(185, 0.055, 0.09, 'sawtooth', 78);
-    this.tone(520, 0.025, 0.03, 'square', 220);
+  // Authentic Williams 3-bar EM chime box (xylophone bell bars + mallet strike)
+  chime(tier = 1, delay = 0) {
+    const freqs = [587.3, 880.0, 1174.7, 1568.0]; // D5, A5, D6, G6
+    const f = freqs[Math.min(freqs.length - 1, Math.max(0, tier))];
+    this.tone(f, 0.34, 0.22, 'sine', f, delay);
+    this.tone(f * 2.008, 0.16, 0.075, 'triangle', f * 2.008, delay);
+    this.tone(f * 3.98, 0.045, 0.04, 'sine', f * 3.98, delay);
+    this.snap(2400, 0.018, 0.09, 2.4, delay);
   }
 
+  // Score-motor reset clatter + welcome chimes on new game
+  startGame() {
+    for (let i = 0; i < 4; i++) {
+      this.snap(950 + i * 110, 0.035, 0.19, 1.8, i * 0.065);
+      this.tone(150 + i * 12, 0.045, 0.14, 'triangle', 75, i * 0.065);
+    }
+    this.chime(0, 0.26);
+    this.chime(1, 0.36);
+    this.chime(2, 0.46);
+  }
+
+  // Trough solenoid eject serving ball into the shooter lane
+  ballServe() {
+    this.tone(145, 0.09, 0.24, 'triangle', 58);
+    this.snap(850, 0.045, 0.22, 1.5);
+  }
+
+  // Crisp electromagnetic flipper solenoid clack
+  flipperUp() {
+    this.tone(210, 0.065, 0.28, 'sawtooth', 62);
+    this.tone(540, 0.028, 0.11, 'square', 190);
+    this.snap(1450, 0.036, 0.28, 1.5);
+  }
+
+  // Lighter return thock when releasing flipper button
+  flipperDown() {
+    this.tone(135, 0.042, 0.12, 'triangle', 56);
+    this.snap(820, 0.025, 0.10, 1.8);
+  }
+
+  // Heavy pop-bumper solenoid kick + bright chime bar
   bumper(high = false) {
-    this.tone(145, 0.08, 0.11, 'triangle', 58);
+    this.tone(165, 0.095, 0.34, 'triangle', 48);
+    this.snap(1100, 0.045, 0.28, 1.4);
     this.chime(high ? 2 : 0);
   }
 
-  kicker() {
-    this.tone(165, 0.095, 0.11, 'sawtooth', 62);
+  // Swinging bull's-eye target metallic ding + 1,000 / 5,000 chime
+  targetHit(high = false) {
+    this.tone(high ? 2480 : 1960, 0.13, 0.14, 'triangle', high ? 2260 : 1780);
+    this.snap(2200, 0.032, 0.20, 2.2);
+    this.chime(high ? 3 : 2);
+  }
+
+  // Standup target leaf-switch click + mid chime
+  standup() {
+    this.snap(1850, 0.028, 0.20, 2.0);
+    this.tone(320, 0.05, 0.14, 'square', 150);
     this.chime(1);
   }
 
+  // Top lane / inlane rollover wire click + chime
+  rollover(lit = false) {
+    this.snap(2600, 0.022, 0.13, 2.8);
+    this.chime(lit ? 2 : 1);
+  }
+
+  // Ball dropping into a saucer or kicker pocket
+  capture() {
+    this.tone(760, 0.075, 0.16, 'triangle', 380);
+    this.snap(1550, 0.035, 0.16, 2.0);
+  }
+
+  // Solenoid kick firing out of side kicker or saucer
+  kicker() {
+    this.tone(190, 0.105, 0.32, 'sawtooth', 54);
+    this.snap(1300, 0.048, 0.26, 1.5);
+    this.chime(1);
+  }
+
+  // Metallic spinner blade flutter + high ping when lit
   spinner(lit = false) {
-    this.tone(lit ? 1320 : 860, 0.04, 0.045, 'triangle', lit ? 980 : 620);
+    this.snap(lit ? 2800 : 2100, 0.018, lit ? 0.16 : 0.11, 2.6);
+    this.tone(lit ? 1568 : 980, 0.055, lit ? 0.15 : 0.09, 'triangle', lit ? 1318 : 740);
   }
 
+  // Subtle spring tension ratchet click while pulling plunger
+  plungerTick(pull = 0.5) {
+    this.snap(900 + pull * 550, 0.018, 0.09, 2.5);
+  }
+
+  // Plunger spring release twang + steel shooter thwack
   plunge(strength = 1) {
-    this.tone(120 + strength * 90, 0.12, 0.085, 'sawtooth', 52);
+    this.tone(135 + strength * 115, 0.14, 0.26, 'sawtooth', 52);
+    this.tone(360 + strength * 160, 0.11, 0.14, 'triangle', 150);
+    this.snap(1150, 0.055, 0.26, 1.3);
   }
 
+  // Velocity-scaled subtle rubber/rail rebound tok (throttled so it never spams)
+  bounce(speed = 1) {
+    const now = performance.now();
+    if (speed < 0.45 || now - this.lastBounceAt < 55) return;
+    this.lastBounceAt = now;
+    const v = Math.min(1, (speed - 0.35) / 2.6);
+    this.tone(190 + v * 120, 0.038, 0.05 + v * 0.10, 'triangle', 85);
+    this.snap(950 + v * 650, 0.022, 0.04 + v * 0.09, 1.8);
+  }
+
+  // Celebratory 3-bar EM chime arpeggio (letter complete / double bonus)
+  fanfare() {
+    this.chime(1, 0.0);
+    this.chime(2, 0.085);
+    this.chime(3, 0.17);
+  }
+
+  // Drain clunk into lower ball trough
+  drain() {
+    this.tone(120, 0.16, 0.24, 'triangle', 42);
+    this.snap(480, 0.06, 0.16, 1.2);
+  }
+
+  // EM bonus-unit relay clack + rising chime per bonus step
+  bonusStep(doubled = false) {
+    this.snap(1350, 0.028, 0.18, 2.0);
+    this.chime(doubled ? 3 : 2);
+  }
+
+  // Heavy wooden cabinet thump on A/D nudge
   nudge() {
-    this.tone(82, 0.11, 0.12, 'triangle', 38);
+    this.tone(94, 0.14, 0.32, 'triangle', 34);
+    this.snap(340, 0.075, 0.24, 0.9);
   }
 
+  // Authentic 1976 EM harsh TILT buzzer + relay drop
   tilt() {
-    this.tone(165, 0.45, 0.10, 'sawtooth', 140);
-    this.tone(123, 0.45, 0.08, 'square', 110);
+    this.tone(155, 0.52, 0.22, 'sawtooth', 132);
+    this.tone(118, 0.52, 0.18, 'square', 102);
+    this.snap(750, 0.06, 0.22, 1.4);
   }
 
+  // Loud wooden-cabinet EM replay knocker + ascending chime fanfare
   special() {
-    // Classic EM replay knocker + ascending fanfare
-    this.tone(140, 0.08, 0.14, 'square', 55);
-    [659, 880, 1175, 1568].forEach((f, i) => {
-      setTimeout(() => this.tone(f, 0.22, 0.07, 'sine'), i * 75);
-    });
+    this.tone(145, 0.095, 0.40, 'square', 48);
+    this.snap(680, 0.055, 0.38, 1.0);
+    [0, 1, 2, 3].forEach((tier, i) => this.chime(tier, 0.09 + i * 0.085));
+  }
+
+  // Descending EM chimes on final ball Game Over
+  gameOver() {
+    this.chime(2, 0.0);
+    this.chime(1, 0.13);
+    this.chime(0, 0.26);
+    this.snap(850, 0.04, 0.16, 1.6, 0.36);
   }
 }
 
@@ -835,6 +966,7 @@ export class Pinball {
     this.nudges = 0;
     this.nudgeCooldown = 0;
     this.plungerPull = 0;
+    this.lastPlungeTick = 0;
     this.wasPlunging = false;
     this.prevLeft = false;
     this.prevRight = false;
@@ -1617,8 +1749,10 @@ export class Pinball {
   }
 
   enter() {
-    if (!this.playing && (this.phase === 'attract' || this.phase === 'gameover')) {
-      this.newGame();
+    this.sound?.unlock();
+    const starting = !this.playing && (this.phase === 'attract' || this.phase === 'gameover');
+    if (starting) {
+      this.newGame(true);
     }
     this.playing = true;
     this.look.copy(this.player.camera.position);
@@ -1648,7 +1782,7 @@ export class Pinball {
 
   // ---------- Game Rules & Scoring ----------
 
-  newGame() {
+  newGame(withSound = false) {
     this.score = 0;
     this.ballsLeft = 3;
     this.step = 0;
@@ -1658,12 +1792,13 @@ export class Pinball {
     this.specialLit = false;
     this.extraLit = false;
     this.laneSide = -1;
-    this.serveBall();
+    this.serveBall(false);
     this.updateBackglassScore();
     this.updateStatusCanvas();
+    if (withSound) this.audio.startGame();
   }
 
-  serveBall() {
+  serveBall(withSound = false) {
     this.phase = 'plunger';
     this.tilted = false;
     this.nudges = 0;
@@ -1672,6 +1807,7 @@ export class Pinball {
     this.doubleBonus = false;
     this.capture = null;
     this.plungerPull = 0;
+    this.lastPlungeTick = 0;
     this.wasPlunging = false;
     this.ball.x = 0.240;
     this.ball.y = 0.095;
@@ -1679,6 +1815,7 @@ export class Pinball {
     this.ball.vy = 0;
     this.prevBallY = 0.095;
     this.updateStatusCanvas();
+    if (withSound) this.audio.ballServe();
   }
 
   addScore(pts, chimeTier = null) {
@@ -1686,6 +1823,7 @@ export class Pinball {
     this.score = Math.min(999990, this.score + pts);
     this.updateBackglassScore();
     this.updateStatusCanvas();
+    if (chimeTier === false) return;
     if (chimeTier !== null) this.audio.chime(chimeTier);
     else if (pts >= 5000) this.audio.chime(3);
     else if (pts >= 1000) this.audio.chime(2);
@@ -1713,7 +1851,8 @@ export class Pinball {
   collectTarget() {
     if (this.tilted) return;
     const st = STEPS[this.step];
-    this.addScore(st.points, st.points >= 5000 ? 3 : 2);
+    this.audio.targetHit(st.points >= 5000);
+    this.addScore(st.points, false);
     this.addBonus(1);
     this.targetHitFlash = 0.35;
 
@@ -1722,6 +1861,7 @@ export class Pinball {
       if (this.letters[st.letter] === 2) {
         this.saucersLit = true;
         this.onToast(`${st.letter} COMPLETE — SAUCERS LIT`);
+        this.audio.fanfare();
       }
       if (this.letters.A >= 2 && this.letters.B >= 2 && this.letters.C >= 2 && !this.specialLit) {
         this.specialLit = true;
@@ -1960,16 +2100,15 @@ export class Pinball {
     this.ball.vy += 0.25;
   }
 
-  stepPhysics(dt) {
-    const b = this.ball;
+  stepFlippers(dt) {
     const k = this.player.keys;
-
-    // Flipper targets (disabled if tilted)
     const leftHeld = !this.tilted && (k.has('ArrowLeft') || k.has('ShiftLeft') || k.has('KeyZ') || this.touchLeft);
     const rightHeld = !this.tilted && (k.has('ArrowRight') || k.has('ShiftRight') || k.has('Slash') || this.touchRight);
 
-    if (leftHeld && !this.prevLeft) this.audio.flipper();
-    if (rightHeld && !this.prevRight) this.audio.flipper();
+    if (leftHeld && !this.prevLeft) this.audio.flipperUp();
+    else if (!leftHeld && this.prevLeft) this.audio.flipperDown();
+    if (rightHeld && !this.prevRight) this.audio.flipperUp();
+    else if (!rightHeld && this.prevRight) this.audio.flipperDown();
     this.prevLeft = leftHeld;
     this.prevRight = rightHeld;
 
@@ -1988,6 +2127,11 @@ export class Pinball {
         f.angle += sgn * maxStep;
       }
     }
+  }
+
+  stepPhysics(dt) {
+    const b = this.ball;
+    this.stepFlippers(dt);
 
     // Handle saucer/kicker capture hold & eject
     if (this.capture) {
@@ -2040,18 +2184,23 @@ export class Pinball {
     b.y += b.vy * dt;
 
     // Collide with walls & wire guides
+    const preSpd = Math.hypot(b.vx, b.vy);
     for (const w of WALLS) {
-      this.collideSegment(w.x0, w.y0, w.x1, w.y1, w.e, w.oneWay);
+      if (this.collideSegment(w.x0, w.y0, w.x1, w.y1, w.e, w.oneWay)) {
+        this.audio.bounce(preSpd);
+      }
     }
 
     // Collide with star posts
     for (const p of POSTS) {
-      this.collideCircle(p.x, p.y, p.r, 0.62);
+      if (this.collideCircle(p.x, p.y, p.r, 0.62)) {
+        this.audio.bounce(preSpd * 1.15);
+      }
     }
 
     // Collide with flippers
-    this.collideFlipper(this.flippers.L);
-    this.collideFlipper(this.flippers.R);
+    if (this.collideFlipper(this.flippers.L)) this.audio.bounce(Math.max(preSpd, 1.3));
+    if (this.collideFlipper(this.flippers.R)) this.audio.bounce(Math.max(preSpd, 1.3));
 
     // Collide with pop bumpers
     for (let i = 0; i < this.bumpers.length; i++) {
@@ -2059,7 +2208,7 @@ export class Pinball {
       if (this.collideCircle(bp.x, bp.y, bp.r, 0.72, 1.55)) {
         this.bumperFlash[i] = 0.22;
         this.audio.bumper(bp.pts >= 1000);
-        this.addScore(bp.pts, bp.pts >= 1000 ? 2 : 0);
+        this.addScore(bp.pts, false);
       }
     }
 
@@ -2075,7 +2224,8 @@ export class Pinball {
       if (this.collideSegment(st.x, st.y - st.hy, st.x, st.y + st.hy, 0.75)) {
         if (this.standupFlash[i] <= 0.05) {
           this.standupFlash[i] = 0.26;
-          this.addScore(500, 1);
+          this.audio.standup();
+          this.addScore(500, false);
           this.addBonus(1);
         }
       }
@@ -2086,7 +2236,8 @@ export class Pinball {
       const kk = this.kickers[i];
       if (this.kickerFlash[i] <= 0 && Math.hypot(b.x - kk.x, b.y - kk.y) < kk.r + 0.004) {
         this.capture = { kind: 'kicker', idx: i, x: kk.x, y: kk.y, timer: 0.22 };
-        this.addScore(500, 1);
+        this.audio.capture();
+        this.addScore(500, false);
         return;
       }
     }
@@ -2096,12 +2247,16 @@ export class Pinball {
       const sc = this.saucers[i];
       if (this.saucerFlash[i] <= 0 && Math.hypot(b.x - sc.x, b.y - sc.y) < sc.r + 0.004) {
         this.capture = { kind: 'saucer', idx: i, x: sc.x, y: sc.y, timer: 0.42 };
+        this.audio.capture();
         if (this.saucersLit) {
-          this.addScore(3000, 3);
+          this.addScore(3000, false);
           this.addBonus(1);
           if (!this.doubleBonus) {
             this.doubleBonus = true;
             this.onToast('DOUBLE BONUS LIT!');
+            this.audio.fanfare();
+          } else {
+            this.audio.chime(3);
           }
           this.updateStatusCanvas();
         } else {
@@ -2122,23 +2277,24 @@ export class Pinball {
       if (b.x > -0.165 && b.x < -0.075 && this.laneCooldown.L <= 0) {
         this.laneCooldown.L = 0.55;
         if (this.laneSide < 0) this.collectTarget();
-        else this.addScore(500, 1);
+        else { this.audio.rollover(false); this.addScore(500, false); }
       } else if (b.x > -0.075 && b.x < 0.015 && this.laneCooldown.C <= 0) {
         this.laneCooldown.C = 0.55;
         if (this.extraLit) {
           this.extraLit = false;
           this.ballsLeft++;
-          this.addScore(5000, 3);
+          this.addScore(5000, false);
           this.audio.special();
           this.onToast('EXTRA BALL!');
         } else {
-          this.addScore(1000, 2);
+          this.audio.rollover(true);
+          this.addScore(1000, false);
           this.addBonus(1);
         }
       } else if (b.x > 0.015 && b.x < 0.105 && this.laneCooldown.R <= 0) {
         this.laneCooldown.R = 0.55;
         if (this.laneSide > 0) this.collectTarget();
-        else this.addScore(500, 1);
+        else { this.audio.rollover(false); this.addScore(500, false); }
       }
     }
 
@@ -2146,11 +2302,13 @@ export class Pinball {
     if (b.y > 0.21 && b.y < 0.27) {
       if (b.x > -0.214 && b.x < -0.155 && this.laneCooldown.inL <= 0) {
         this.laneCooldown.inL = 0.65;
-        this.addScore(500, 1);
+        this.audio.rollover(false);
+        this.addScore(500, false);
         this.addBonus(1);
       } else if (b.x > 0.095 && b.x < 0.154 && this.laneCooldown.inR <= 0) {
         this.laneCooldown.inR = 0.65;
-        this.addScore(500, 1);
+        this.audio.rollover(false);
+        this.addScore(500, false);
         this.addBonus(1);
       }
     }
@@ -2162,14 +2320,16 @@ export class Pinball {
         if (this.specialLit && this.laneSide < 0) {
           this.awardSpecial();
         } else {
-          this.addScore(1000, 1);
+          this.audio.rollover(true);
+          this.addScore(1000, false);
         }
       } else if (b.x > 0.154 && b.x < 0.210 && this.laneCooldown.outR <= 0) {
         this.laneCooldown.outR = 0.85;
         if (this.specialLit && this.laneSide > 0) {
           this.awardSpecial();
         } else {
-          this.addScore(1000, 1);
+          this.audio.rollover(true);
+          this.addScore(1000, false);
         }
       }
     }
@@ -2196,7 +2356,7 @@ export class Pinball {
     this.specialLit = false;
     this.letters = { A: 0, B: 0, C: 0 };
     this.saucersLit = false;
-    this.addScore(5000, 3);
+    this.addScore(5000, false);
     this.audio.special();
     this.onToast('SPECIAL — EXTRA BALL!');
     this.updateStatusCanvas();
@@ -2209,6 +2369,7 @@ export class Pinball {
     this.ball.vx = 0;
     this.ball.vy = 0;
     this.ball.y = 0.025;
+    this.audio.drain();
     this.updateStatusCanvas();
   }
 
@@ -2254,7 +2415,7 @@ export class Pinball {
         this.spinnerCarry -= Math.PI;
         const lit = STEPS[this.step].spinner;
         this.audio.spinner(lit);
-        this.addScore(lit ? 1000 : 100, lit ? 2 : 0);
+        this.addScore(lit ? 1000 : 100, false);
       }
       this.spinnerVel *= Math.exp(-3.4 * stepDt);
     } else {
@@ -2274,7 +2435,7 @@ export class Pinball {
 
     if (this.phase === 'gameover') {
       if (plungeHeld && !this.wasPlunging) {
-        this.newGame();
+        this.newGame(true);
       }
       this.wasPlunging = plungeHeld;
       this.syncVisuals();
@@ -2282,11 +2443,18 @@ export class Pinball {
     }
 
     if (this.phase === 'plunger') {
+      // Allow testing flippers (with solenoid clack!) while waiting to launch
+      this.stepFlippers(stepDt);
       if (plungeHeld) {
         this.plungerPull = Math.min(1, this.plungerPull + stepDt * 1.45);
+        if (this.plungerPull - this.lastPlungeTick >= 0.18) {
+          this.lastPlungeTick = this.plungerPull;
+          this.audio.plungerTick(this.plungerPull);
+        }
       } else if (this.wasPlunging && this.plungerPull > 0.06) {
         const power = this.plungerPull;
         this.plungerPull = 0;
+        this.lastPlungeTick = 0;
         this.phase = 'play';
         // Tuned launch speed: gentle pull settles back; mid-to-full pull sweeps cleanly around the top arch
         this.ball.x = 0.240;
@@ -2297,6 +2465,7 @@ export class Pinball {
         this.updateStatusCanvas();
       } else {
         this.plungerPull = Math.max(0, this.plungerPull - stepDt * 5);
+        this.lastPlungeTick = Math.min(this.lastPlungeTick, this.plungerPull);
       }
       this.wasPlunging = plungeHeld;
       this.ball.x = 0.240;
@@ -2319,14 +2488,16 @@ export class Pinball {
       if (this.bonusTimer <= 0) {
         if (!this.tilted && this.bonus > 0) {
           this.bonus--;
-          this.addScore(this.bonusStepVal, this.doubleBonus ? 3 : 2);
+          this.audio.bonusStep(this.doubleBonus);
+          this.addScore(this.bonusStepVal, false);
           this.bonusTimer = 0.18;
         } else {
           this.ballsLeft--;
           if (this.ballsLeft > 0) {
-            this.serveBall();
+            this.serveBall(true);
           } else {
             this.phase = 'gameover';
+            this.audio.gameOver();
             this.onToast(`GAME OVER — ${this.score.toLocaleString()}`);
             this.updateStatusCanvas();
           }
