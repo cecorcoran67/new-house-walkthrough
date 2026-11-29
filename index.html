@@ -79,8 +79,15 @@
       #gps { left: 50%; bottom: calc(var(--hud-space-2) + env(safe-area-inset-bottom)); transform: translateX(-50%); color: var(--hud-accent); }
       #radio { left: 50%; top: calc(var(--hud-space-3) + env(safe-area-inset-top)); transform: translateX(-50%); opacity: 0; transition: opacity 0.3s; }
       #radio.show { opacity: 1; }
-      #horn, #tune { display: none; }
+      #horn, #tune, #flip-l, #flip-r, #plunge { display: none; }
       .touch.driving #horn, .touch.driving #tune { display: block; }
+      .touch.pinball #flip-l, .touch.pinball #flip-r, .touch.pinball #plunge { display: block; }
+      .pinball #stick { visibility: hidden; }
+      #flip-l {
+        position: fixed; z-index: 4;
+        left: calc(var(--hud-space-2) + env(safe-area-inset-left));
+        bottom: calc(var(--hud-space-2) + env(safe-area-inset-bottom));
+      }
       #overlay { z-index: 3; }
       /* Touch controls: only shown on touch screens (body.touch). */
       #stick, #menu { display: none; }
@@ -178,6 +185,7 @@
       <canvas id="atlas-map" aria-hidden="true"></canvas>
       <button id="atlas-close" class="hud-btn" type="button">Close map</button>
     </div>
+    <button id="flip-l" class="hud-btn" type="button" hidden>Left</button>
     <div id="stick" aria-label="Walk joystick"><i></i></div>
     <button id="menu" class="hud-btn" type="button">Menu</button>
     <div id="car">
@@ -186,6 +194,8 @@
       <button id="down" class="hud-btn" type="button" hidden>Down</button>
       <button id="tune" class="hud-btn" type="button" hidden>Radio<kbd>K</kbd></button>
       <button id="horn" class="hud-btn" type="button" hidden>Horn<kbd>H</kbd></button>
+      <button id="plunge" class="hud-btn" type="button" hidden>Launch</button>
+      <button id="flip-r" class="hud-btn" type="button" hidden>Right</button>
       <button id="act" class="hud-btn" type="button" hidden><span></span><kbd>E</kbd></button>
     </div>
     <div id="overlay">
@@ -198,6 +208,7 @@
           <dt>Shift</dt><dd>Run, or descend in the helicopter</dd>
           <dt>Space</dt><dd>Jump, or climb in the helicopter</dd>
           <dt>E</dt><dd>Get in or out of a car or the helicopter (W A S D drive or fly, C changes view). Fly southwest to Jacó and the Pacific beaches</dd>
+          <dt>Pinball</dt><dd>Upstairs lounge. E plays Space Mission. Left and right arrows flip, down launches, A and D nudge. E steps away</dd>
           <dt>M</dt><dd>Mute or unmute the sound</dd>
           <dt>N</dt><dd>Toggle day and night</dd>
           <dt>K</dt><dd>Next radio station (in a car)</dd>
@@ -211,6 +222,7 @@
           <dt>Drag</dt><dd>Look up, down and around</dd>
           <dt>Cars</dt><dd>Walk up to one and tap Drive, or step in front of one on the street to stop it; the joystick then steers and accelerates, and letting go stops the car</dd>
           <dt>Helicopter</dt><dd>Walk up to it and tap Fly; joystick pitches and yaws, Climb and Down change altitude. Fly southwest to Jacó and the Pacific beaches; land on the sand before getting out</dd>
+          <dt>Pinball</dt><dd>Upstairs lounge. Tap Play, then Left, Right, and Launch</dd>
           <dt>Mini map</dt><dd>Tap it for a larger view; tap the large map to set a GPS destination</dd>
           <dt>Radio / Horn</dt><dd>While driving</dd>
           <dt>Menu</dt><dd>Come back to this screen</dd>

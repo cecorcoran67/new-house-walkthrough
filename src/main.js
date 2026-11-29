@@ -23,6 +23,7 @@ import { Airplanes } from './planes.js';
 import { Roomba } from './roomba.js';
 import { beachAt } from './coast.js';
 import { Life } from './life.js';
+import { Pinball } from './pinball.js';
 
 const canvas = document.getElementById('scene');
 // Phones and short windows skip MSAA and use a smaller shadow map; the fill rate of a 4096 soft map dominates there.
@@ -297,8 +298,10 @@ function riding() {
   return heli.craft || garage.car;
 }
 function toggleRide() {
+  if (pinball.playing) return pinball.exit();
   if (heli.craft) return heli.toggle();
   if (garage.car) return garage.toggle();
+  if (pinball.nearby()) return pinball.enter();
   const h = heli.nearby();
   const c = garage.nearby();
   if (h && (!c || Math.hypot(player.pos.x - h.x, player.pos.z - h.z) <= Math.hypot(player.pos.x - c.x, player.pos.z - c.z))) {
@@ -331,22 +334,31 @@ const hold = (btn, dir) => {
 hold(climbBtn, 1);
 hold(downBtn, -1);
 function updateCarButtons() {
-  const nearHeli = !riding() && heli.nearby();
-  const nearCar = !riding() && garage.nearby();
-  const label = heli.craft
-    ? (heli.heli.airborne ? 'Land to get out' : 'Get out')
-    : garage.car
-      ? 'Get out'
-      : nearHeli
-        ? 'Fly the helicopter'
-        : nearCar
-          ? `Drive the ${nearCar.name}`
-          : '';
+  const nearHeli = !riding() && !pinball.playing && heli.nearby();
+  const nearCar = !riding() && !pinball.playing && garage.nearby();
+  const nearPin = !riding() && !pinball.playing && pinball.nearby();
+  const label = pinball.playing
+    ? 'Step away'
+    : heli.craft
+      ? (heli.heli.airborne ? 'Land to get out' : 'Get out')
+      : garage.car
+        ? 'Get out'
+        : nearPin
+          ? 'Play Space Mission'
+          : nearHeli
+            ? 'Fly the helicopter'
+            : nearCar
+              ? `Drive the ${nearCar.name}`
+              : '';
   actBtn.hidden = !label;
   viewBtn.hidden = !riding();
   climbBtn.hidden = downBtn.hidden = !(heli.craft && touchMode);
   document.getElementById('horn').hidden = document.getElementById('tune').hidden = !garage.car;
+  const showFlip = pinball.playing && touchMode;
+  document.getElementById('flip-l').hidden = document.getElementById('flip-r').hidden = document.getElementById('plunge').hidden = !showFlip;
   document.body.classList.toggle('driving', !!garage.car);
+  document.body.classList.toggle('pinball', pinball.playing);
+  document.getElementById('crosshair').hidden = pinball.playing;
   if (label && actBtn.dataset.label !== label) actBtn.firstElementChild.textContent = actBtn.dataset.label = label;
 }
 
@@ -595,6 +607,7 @@ SPOTS.forEach(([name, ...spot], i) => {
   b.type = 'button';
   b.textContent = name;
   const go = () => {
+    if (pinball.playing) pinball.exit();
     garage.recall(); // step out of any car, and bring cars left out on the estate back home
     heli.recall();
     player.teleport(...spot);
@@ -618,6 +631,18 @@ function fitCamera() {
   camera.updateProjectionMatrix();
 }
 fitCamera();
+const pinball = new Pinball(scene, player, sound, { onToast: announce, restoreView: () => fitCamera() });
+const holdPin = (id, set) => {
+  const btn = document.getElementById(id);
+  const on = (v) => set(v);
+  btn.addEventListener('pointerdown', (e) => { e.preventDefault(); on(true); });
+  btn.addEventListener('pointerup', () => on(false));
+  btn.addEventListener('pointerleave', () => on(false));
+  btn.addEventListener('pointercancel', () => on(false));
+};
+holdPin('flip-l', (v) => { pinball.touchLeft = v; });
+holdPin('flip-r', (v) => { pinball.touchRight = v; });
+holdPin('plunge', (v) => { pinball.touchPlunge = v; });
 window.addEventListener('resize', () => {
   fitCamera();
   renderer.setSize(window.innerWidth, window.innerHeight);
@@ -642,10 +667,14 @@ function frame() {
   if (minimap.wide) {
     if (heli.craft) heli.heli.spin(dt, heli.heli.airborne ? 1 : 0.1);
   } else if (heli.craft) heli.update(dt);
-  else {
+  else if (pinball.playing) {
+    heli.heli.spin(dt, 0.1);
+    pinball.update(dt);
+  } else {
     heli.heli.spin(dt, 0.1);
     if (garage.car) garage.update(dt);
     else player.update(dt);
+    pinball.idle(dt);
   }
   updateDoors(player.pos, dt);
   world.christmas.update(dt, player.pos, garage, handleSnowHit);
@@ -699,11 +728,13 @@ function frame() {
     lastRoom = place;
   }
   // Speed sits outside the live region so a screen reader is not spoken to on every km/h.
-  const meters = heli.craft
-    ? ` · ${Math.round(heli.heli.y - H.grade)} m · ${Math.round(speed * 3.6)} km/h`
-    : garage.car
-      ? ` · ${Math.round(speed * 3.6)} km/h`
-      : '';
+  const meters = pinball.playing
+    ? pinball.hudLine()
+    : heli.craft
+      ? ` · ${Math.round(heli.heli.y - H.grade)} m · ${Math.round(speed * 3.6)} km/h`
+      : garage.car
+        ? ` · ${Math.round(speed * 3.6)} km/h`
+        : '';
   if (metersLabel.textContent !== meters) metersLabel.textContent = meters;
   updateVehicleMirrors(renderer, scene, camera, garage.homeCars);
   renderer.render(scene, camera);
@@ -711,7 +742,7 @@ function frame() {
 renderer.setAnimationLoop(frame);
 
 // Exposed for debugging / automated checks from the console.
-window.__house = { scene, camera, renderer, player, garage, traffic, parked, heli, sound, world, life, animals, planes, roomba, colliders, doors, THREE, setNight };
+window.__house = { scene, camera, renderer, player, garage, traffic, parked, heli, sound, world, life, animals, planes, roomba, pinball, colliders, doors, THREE, setNight };
 // Debug camera: __house.cam(x, y, z, lookX, lookY, lookZ) parks a free camera; __house.walk() resumes walking.
 const walkUpdate = player.update.bind(player);
 window.__house.cam = (x, y, z, tx, ty, tz) => {
