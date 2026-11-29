@@ -1222,9 +1222,9 @@ export function buildChristmasVillage(scene) {
   const snow = buildSnowfall(root);
 
   // 11. Snowball Fight Engine (active when driving a car inside the Christmas Village!)
-  const ballGeo = new THREE.SphereGeometry(0.16, 9, 8);
-  const puffGeo = new THREE.SphereGeometry(0.11, 6, 5);
-  const splatGeo = new THREE.SphereGeometry(0.24, 9, 7);
+  const ballGeo = new THREE.SphereGeometry(0.15, 9, 8);
+  const puffGeo = new THREE.SphereGeometry(0.095, 6, 5);
+  const splatGeo = new THREE.SphereGeometry(0.15, 9, 7);
   const ballMat = new THREE.MeshStandardMaterial({
     color: 0xffffff, emissive: new THREE.Color(0xcfdff2), emissiveIntensity: 0.25, roughness: 0.78,
   });
@@ -1258,24 +1258,26 @@ export function buildChristmasVillage(scene) {
   }
 
   function attachCarSplat(car, wx, wy, wz) {
-    if (carSplats.length >= 16) {
+    if (carSplats.length >= 12) {
       const old = carSplats.shift();
       old.mesh.parent?.remove(old.mesh);
     }
     const mesh = new THREE.Mesh(splatGeo, ballMat);
-    // Flatten slightly into a realistic splattered snowball patch stuck on the car body
-    mesh.scale.set(1.25, 0.36, 1.25);
+    mesh.scale.set(1.15, 0.28, 1.15);
     car.group.updateMatrixWorld();
     _hitLocal.set(wx, wy, wz);
     car.group.worldToLocal(_hitLocal);
-    // Clamp cleanly onto the outer roof / hood / fender envelope of the car
-    const { L, W, Ht } = car.spec;
-    _hitLocal.x = THREE.MathUtils.clamp(_hitLocal.x, -L * 0.44, L * 0.44);
-    _hitLocal.y = THREE.MathUtils.clamp(_hitLocal.y, 0.45, Ht + 0.04);
-    _hitLocal.z = THREE.MathUtils.clamp(_hitLocal.z, -W * 0.46, W * 0.46);
-    mesh.position.copy(_hitLocal);
+    const { L, W, Ht, hood, bars } = car.spec;
+    // Place splat flush on the car's hood or cabin roof (never floating over sloped corners)
+    const onHood = !bars && (_hitLocal.x > L * 0.08 || Math.random() < 0.55);
+    const lx = onHood
+      ? THREE.MathUtils.clamp(_hitLocal.x, L * 0.14, L * 0.36)
+      : THREE.MathUtils.clamp(_hitLocal.x, -L * 0.22, L * 0.08);
+    const lz = THREE.MathUtils.clamp(_hitLocal.z, -W * 0.28, W * 0.28);
+    const ly = onHood ? (hood || Ht * 0.62) + 0.01 : Ht - 0.01;
+    mesh.position.set(lx, ly, lz);
     car.group.add(mesh);
-    carSplats.push({ mesh, life: 2.8, maxLife: 2.8 });
+    carSplats.push({ mesh, life: 2.6, maxLife: 2.6 });
   }
 
   function launchSnowball(sm, car) {
