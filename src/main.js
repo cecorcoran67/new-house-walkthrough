@@ -9,11 +9,13 @@ import { initTouch } from './touch.js';
 import { buildWorld, streetAt, LOT, attribution } from './world.js';
 import { pointInPolygon } from './obstacles.js';
 import { Garage } from './drive.js';
+import { updateVehicleMirrors } from './moped.js';
 import { Traffic } from './traffic.js';
 import { Parked } from './parked.js';
 import { Sound, STATIONS } from './sound.js';
 import { Minimap } from './minimap.js';
 import { Helipad, PAD } from './heli.js';
+import { inChristmasVillage, VILLAGE } from './christmas.js';
 import { beachAt } from './coast.js';
 import { Life } from './life.js';
 
@@ -263,8 +265,9 @@ function flashRadio(station) {
   radioHud.textContent = station.name;
   radioHud.classList.add('show');
   clearTimeout(radioHide);
-  radioHide = setTimeout(() => radioHud.classList.remove('show'), 2200);
+  radioHide = setTimeout(() => radioHud.classList.remove('show'), 2600);
 }
+sound.onCarol = (name) => flashRadio({ name: `♪ ${name}` });
 document.getElementById('tune').addEventListener('click', () => garage.car && flashRadio(sound.cycleRadio()));
 document.getElementById('horn').addEventListener('click', () => garage.car && sound.horn());
 
@@ -390,7 +393,8 @@ const INDOORS = new Set(['Stairs', 'Second floor', ...ROOMS.map((r) => r[0]).fil
 function currentRoom() {
   const { x, y, z } = player.pos;
   const coast = beachAt(x, z);
-  if (heli.craft || y > H.grade + 4) return coast || streetAt(x, z) || 'Los Reyes';
+  const christmas = inChristmasVillage(x, z) ? 'Christmas Village' : '';
+  if (heli.craft || y > H.grade + 4) return coast || christmas || streetAt(x, z) || 'Los Reyes';
   const floor = y > 2.4 ? 1 : 0;
   const onStairs = x > -9 && x < -6.3 && z > -2 && z < 1.5 && y > 0.1 && y < 3.25;
   if (onStairs) return 'Stairs';
@@ -398,10 +402,10 @@ function currentRoom() {
     if (f === floor && x >= x0 && x <= x1 && z >= z0 && z <= z1) return name;
   }
   if (floor === 1) return 'Second floor';
-  return coast || streetAt(x, z) || (pointInPolygon(x, z, LOT) ? 'Garden' : 'Los Reyes');
+  return coast || christmas || streetAt(x, z) || (pointInPolygon(x, z, LOT) ? 'Garden' : 'Los Reyes');
 }
 
-// Places to jump to, from the buttons on the start card or number keys 1-8.
+// Places to jump to, from the buttons on the start card or number keys 1-9 / 0.
 const SPOTS = [
   ['Street', 1.2, H.grade, 19, 0],
   ['Foyer', 1.3, 0, 10.5, 0],
@@ -412,6 +416,7 @@ const SPOTS = [
   ['Terrace', 2, 0, -12.5, Math.PI], // looking back at the house
   ['Cars', 9.5, H.grade, 17.5, 0.35],
   ['Helicopter', PAD.x + 0.4, H.grade, PAD.z - 2.2, Math.PI],
+  ['Christmas Village', VILLAGE.westGate.x - 10, H.grade, VILLAGE.cz, -Math.PI / 2],
 ];
 const places = document.getElementById('places');
 SPOTS.forEach(([name, ...spot], i) => {
@@ -428,7 +433,8 @@ SPOTS.forEach(([name, ...spot], i) => {
     enter();
   });
   places.append(b);
-  document.addEventListener('keydown', (e) => e.code === `Digit${i + 1}` && go());
+  const key = i < 9 ? `Digit${i + 1}` : 'Digit0';
+  document.addEventListener('keydown', (e) => e.code === key && go());
 });
 
 // Portrait phones get a taller field of view so the view never narrows below the landscape one.
@@ -469,12 +475,15 @@ function frame() {
     else player.update(dt);
   }
   updateDoors(player.pos, dt);
+  world.christmas.update(dt, player.pos);
   focusShadows(player.pos);
   const flying = !!heli.craft;
   scene.fog.near = flying ? 220 : 90;
   scene.fog.far = flying ? 3200 : 520;
   updateCarButtons();
   const place = currentRoom();
+  const startedCarol = sound.setChristmasZone(inChristmasVillage(player.pos.x, player.pos.z) && !flying);
+  if (startedCarol) flashRadio({ name: `♪ ${startedCarol}` });
   sound.update(dt, !INDOORS.has(place), garage, heli);
   flashDistrict(districtOf(place));
   const yaw = mapYaw();
@@ -504,6 +513,7 @@ function frame() {
       ? ` · ${Math.round(speed * 3.6)} km/h`
       : '';
   if (metersLabel.textContent !== meters) metersLabel.textContent = meters;
+  updateVehicleMirrors(renderer, scene, camera, garage.homeCars);
   renderer.render(scene, camera);
 }
 renderer.setAnimationLoop(frame);

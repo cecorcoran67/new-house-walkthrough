@@ -1,0 +1,1215 @@
+import * as THREE from 'three';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import { colorMat, drawnMaterial } from './materials.js';
+import { addObb, pointInPolygon } from './obstacles.js';
+import { H } from './house.js';
+
+// Drive-through Christmas Village in the heart of Los Reyes Condominio, connecting
+// Avenida de los Claveles (west) to Avenida de los Geranios (east) around a towering
+// centerpiece Christmas tree plaza, lined with glowing light-tunnel arches, snow-roofed
+// alpine chalets, Santa's sleigh & reindeer, snowmen, candy canes, and falling snow.
+
+const G = H.grade;
+
+export const VILLAGE = {
+  cx: 38,
+  cz: 224,
+  westGate: { x: -17, z: 224 },
+  eastGate: { x: 93, z: 224 },
+  ringR: 18.5,
+};
+
+// Octagonal snow-blanketed park inset cleanly from Avenida de los Claveles & Avenida de los Geranios
+const VILLAGE_POLY = [
+  [-16, 174],
+  [92, 174],
+  [101, 194],
+  [101, 248],
+  [84, 274],
+  [-4, 274],
+  [-22, 238],
+  [-24, 208],
+];
+
+export function christmasPrecinct() {
+  return { kind: 'snow', pts: VILLAGE_POLY };
+}
+
+/** Drive-through roadway entries appended to ROADS (w = 5.8 < 6 so traffic bots stay out). */
+export function christmasRoads() {
+  const { cx, cz, ringR } = VILLAGE;
+  const ring = [];
+  const N = 24;
+  for (let i = 0; i <= N; i++) {
+    const a = (i / N) * Math.PI * 2;
+    ring.push([+(cx + Math.cos(a) * ringR).toFixed(2), +(cz + Math.sin(a) * ringR).toFixed(2)]);
+  }
+  return [
+    { name: 'Christmas Village', w: 5.8, pts: [[-35, cz], [-17, cz], [2, cz], [cx - ringR, cz]] },
+    { name: 'Christmas Village', w: 5.8, pts: ring },
+    { name: 'Christmas Village', w: 5.8, pts: [[cx + ringR, cz], [74, cz], [93, cz], [112, cz]] },
+  ];
+}
+
+/** True whenever (x, z) is inside the Christmas Village park or passing through its entrance gateways. */
+export function inChristmasVillage(x, z) {
+  if (x < -34 || x > 110 || z < 170 || z > 278) return false;
+  if (Math.abs(z - VILLAGE.cz) < 7.5 && x >= -28 && x <= 104) return true;
+  return pointInPolygon(x, z, VILLAGE_POLY);
+}
+
+// ---- Geometry batching helper (keeps the whole village to a tiny draw-call budget) --------
+function makeBatcher() {
+  const buckets = new Map();
+  const add = (geo, mat, cast = true) => {
+    const g = geo.index ? geo.toNonIndexed() : geo;
+    if (!g.attributes.normal) g.computeVertexNormals();
+    if (!g.attributes.uv) {
+      const n = g.attributes.position.count;
+      g.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(n * 2), 2));
+    }
+    const key = mat;
+    let b = buckets.get(key);
+    if (!b) buckets.set(key, (b = { mat, geos: [], cast }));
+    b.geos.push(g);
+  };
+  const flush = (parent) => {
+    for (const { mat, geos, cast } of buckets.values()) {
+      const merged = mergeGeometries(geos, false);
+      if (!merged) continue;
+      const mesh = new THREE.Mesh(merged, mat);
+      mesh.castShadow = cast;
+      mesh.receiveShadow = true;
+      parent.add(mesh);
+    }
+  };
+  return { add, flush };
+}
+
+function placed(geo, x, y, z, ry = 0, rx = 0, rz = 0) {
+  if (rx) geo.rotateX(rx);
+  if (rz) geo.rotateZ(rz);
+  if (ry) geo.rotateY(ry);
+  geo.translate(x, y, z);
+  return geo;
+}
+
+// ---- Festive & Architectural Materials ----------------------------------------------------
+function makePlankWallMat(hex) {
+  const c = new THREE.Color(hex);
+  const r = Math.round(c.r * 255);
+  const g = Math.round(c.g * 255);
+  const b = Math.round(c.b * 255);
+  const clampC = (v) => Math.max(0, Math.min(255, Math.round(v)));
+  const mat = drawnMaterial(256, 256, (ctx, w, h) => {
+    ctx.fillStyle = `rgb(${r},${g},${b})`;
+    ctx.fillRect(0, 0, w, h);
+    const rows = 10;
+    const rh = h / rows;
+    for (let i = 0; i < rows; i++) {
+      const y = i * rh;
+      const shade = ((i * 37) % 15) - 7;
+      const grad = ctx.createLinearGradient(0, y, 0, y + rh);
+      grad.addColorStop(0, `rgb(${clampC(r + shade + 10)},${clampC(g + shade + 8)},${clampC(b + shade + 6)})`);
+      grad.addColorStop(0.75, `rgb(${clampC(r + shade)},${clampC(g + shade)},${clampC(b + shade)})`);
+      grad.addColorStop(1, `rgb(${clampC(r - 36)},${clampC(g - 32)},${clampC(b - 28)})`);
+      ctx.fillStyle = grad;
+      ctx.fillRect(0, y, w, rh);
+      // Subtle wood grain lines
+      ctx.strokeStyle = `rgba(0,0,0,0.08)`;
+      ctx.lineWidth = 1;
+      for (let k = 0; k < 3; k++) {
+        ctx.beginPath();
+        ctx.moveTo(0, y + (k + 0.5) * (rh / 3.2));
+        ctx.lineTo(w, y + (k + 0.5) * (rh / 3.2) + ((i + k) % 2 ? 1.2 : -1.2));
+        ctx.stroke();
+      }
+      // Plank seam shadow
+      ctx.fillStyle = 'rgba(0,0,0,0.34)';
+      ctx.fillRect(0, y + rh - 2, w, 2);
+      // Vertical butt joint
+      const jx = ((i * 97 + 41) % 210) + 22;
+      ctx.fillStyle = 'rgba(0,0,0,0.24)';
+      ctx.fillRect(jx, y, 2, rh);
+    }
+  }, { material: { roughness: 0.84 } });
+  mat.map.repeat.set(1.5, 1.2);
+  return mat;
+}
+
+function makeShopWindowMat(variant = 0) {
+  const mat = drawnMaterial(256, 160, (ctx, w, h) => {
+    // Warm golden candlelit shop interior backdrop
+    const bg = ctx.createRadialGradient(w * 0.5, h * 0.52, 12, w * 0.5, h * 0.5, w * 0.65);
+    bg.addColorStop(0, '#fff4cf');
+    bg.addColorStop(0.45, '#f6c367');
+    bg.addColorStop(0.85, '#c46c2b');
+    bg.addColorStop(1, '#7a3714');
+    ctx.fillStyle = bg;
+    ctx.fillRect(0, 0, w, h);
+
+    // Warm interior shelf & silhouettes (mini Christmas tree, gifts, mugs, wreaths)
+    ctx.fillStyle = 'rgba(110, 48, 18, 0.55)';
+    ctx.fillRect(0, h * 0.72, w, h * 0.28);
+
+    // Mini glowing tree inside window
+    const tx = variant % 2 === 0 ? w * 0.26 : w * 0.74;
+    ctx.fillStyle = '#1f5a32';
+    for (let t = 0; t < 3; t++) {
+      ctx.beginPath();
+      ctx.moveTo(tx, h * (0.24 + t * 0.14));
+      ctx.lineTo(tx - (22 + t * 8), h * (0.46 + t * 0.14));
+      ctx.lineTo(tx + (22 + t * 8), h * (0.46 + t * 0.14));
+      ctx.closePath();
+      ctx.fill();
+    }
+    // Twinkling dots inside window
+    const dotColors = ['#fff7c0', '#ff5959', '#6ef28b', '#ffd34d'];
+    for (let i = 0; i < 16; i++) {
+      ctx.fillStyle = dotColors[i % dotColors.length];
+      ctx.beginPath();
+      ctx.arc(tx + Math.sin(i * 2.1) * 20, h * 0.32 + (i % 5) * 14, 2.4, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    // Shop displays (gifts / cocoa mugs / jars on counter)
+    const gx = variant % 2 === 0 ? w * 0.6 : w * 0.22;
+    const cols = ['#b81d24', '#1d6b38', '#255299', '#d89f2e'];
+    for (let i = 0; i < 4; i++) {
+      ctx.fillStyle = cols[(i + variant) % cols.length];
+      ctx.fillRect(gx + i * 22, h * 0.58 - (i % 2) * 8, 16, 22 + (i % 2) * 8);
+      ctx.fillStyle = '#ffe285';
+      ctx.fillRect(gx + i * 22 + 6, h * 0.58 - (i % 2) * 8, 4, 22 + (i % 2) * 8);
+    }
+
+    // Soft frosted snow corners on each glass pane
+    const frost = (cx, cy, rad) => {
+      const fg = ctx.createRadialGradient(cx, cy, 0, cx, cy, rad);
+      fg.addColorStop(0, 'rgba(248, 252, 255, 0.85)');
+      fg.addColorStop(1, 'rgba(248, 252, 255, 0)');
+      ctx.fillStyle = fg;
+      ctx.fillRect(cx - rad, cy - rad, rad * 2, rad * 2);
+    };
+    frost(0, h, 38);
+    frost(w, h, 38);
+    frost(w * 0.5, h, 24);
+    frost(0, 0, 22);
+    frost(w, 0, 22);
+
+    // Crisp wooden window muntin grid & frame border
+    ctx.strokeStyle = '#3d2415';
+    ctx.lineWidth = 8;
+    ctx.strokeRect(4, 4, w - 8, h - 8);
+    ctx.lineWidth = 5;
+    for (const x of [w / 3, (w * 2) / 3]) {
+      ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, h); ctx.stroke();
+    }
+    ctx.beginPath(); ctx.moveTo(0, h * 0.48); ctx.lineTo(w, h * 0.48); ctx.stroke();
+  }, {
+    material: {
+      emissive: new THREE.Color(0xffb854),
+      emissiveIntensity: 0.9,
+      roughness: 0.18,
+      metalness: 0.1,
+    },
+  });
+  mat.emissiveMap = mat.map;
+  mat.map.wrapS = mat.map.wrapT = THREE.ClampToEdgeWrapping;
+  mat.map.repeat.set(1, 1);
+  return mat;
+}
+
+function makeMaterials() {
+  const snow = colorMat(0xf4f7fb, 0.92);
+  const icicle = new THREE.MeshStandardMaterial({
+    color: 0xdff2ff, roughness: 0.14, metalness: 0.15, transparent: true, opacity: 0.86,
+  });
+  const pine = colorMat(0x1b4d2e, 0.88);
+  const pineDark = colorMat(0x133821, 0.9);
+  const wood = colorMat(0x6b4428, 0.86);
+  const woodDark = colorMat(0x412716, 0.88);
+  const red = colorMat(0xb81d24, 0.55);
+  const redVelvet = colorMat(0x9b111e, 0.72);
+  const green = colorMat(0x1e6b3a, 0.6);
+  const gold = colorMat(0xe5b842, 0.25, 0.78);
+  const blue = colorMat(0x214f9a, 0.35, 0.55);
+  const cream = colorMat(0xf5ead6, 0.82);
+  const iron = colorMat(0x232629, 0.45, 0.65);
+  const carrot = colorMat(0xe86c1c, 0.75);
+  const coal = colorMat(0x1a1a1d, 0.85);
+  const reindeerFur = colorMat(0x7c5335, 0.88);
+  const antler = colorMat(0xcfbda3, 0.82);
+  const terra = colorMat(0x9c4c34, 0.85);
+
+  // Hand-laid alpine cobblestone & river-stone masonry texture
+  const stone = drawnMaterial(256, 256, (ctx, w, h) => {
+    ctx.fillStyle = '#5e5851'; // warm mortar
+    ctx.fillRect(0, 0, w, h);
+    const palette = ['#8f877d', '#7b7369', '#a39a8e', '#847d75', '#6e6861', '#978d80'];
+    const rows = 8;
+    const rh = h / rows;
+    for (let r = 0; r < rows; r++) {
+      let x = (r % 2) * -22;
+      let idx = r * 7;
+      while (x < w) {
+        const sw = 34 + ((idx * 19) % 28);
+        ctx.fillStyle = palette[idx % palette.length];
+        ctx.beginPath();
+        ctx.roundRect(x + 2, r * rh + 2, sw - 4, rh - 4, 5);
+        ctx.fill();
+        ctx.fillStyle = 'rgba(255,255,255,0.1)';
+        ctx.fillRect(x + 4, r * rh + 3, sw - 8, 4);
+        ctx.fillStyle = 'rgba(0,0,0,0.16)';
+        ctx.fillRect(x + 4, (r + 1) * rh - 5, sw - 8, 3);
+        x += sw;
+        idx++;
+      }
+    }
+  }, { material: { roughness: 0.92 } });
+  stone.map.repeat.set(2, 1.5);
+
+  // Scalloped alpine cedar roof shingles
+  const shingle = drawnMaterial(256, 256, (ctx, w, h) => {
+    ctx.fillStyle = '#3d281c';
+    ctx.fillRect(0, 0, w, h);
+    const rows = 10;
+    const cols = 8;
+    const rh = h / rows;
+    const cw = w / cols;
+    for (let r = 0; r < rows; r++) {
+      for (let c = -1; c <= cols; c++) {
+        const x = c * cw + (r % 2 ? cw * 0.5 : 0);
+        const y = r * rh;
+        const v = ((r * 13 + c * 7) % 14) - 7;
+        ctx.fillStyle = `rgb(${76 + v},${50 + v},${36 + v})`;
+        ctx.beginPath();
+        ctx.roundRect(x + 1, y + 1, cw - 2, rh + 2, [0, 0, 8, 8]);
+        ctx.fill();
+        ctx.strokeStyle = 'rgba(0,0,0,0.42)';
+        ctx.lineWidth = 1.5;
+        ctx.stroke();
+      }
+    }
+  }, { material: { roughness: 0.88 } });
+  shingle.map.repeat.set(2.2, 1.8);
+
+  // Warm cream Bavarian plaster (for half-timbered upper stories & gables)
+  const fachwerk = drawnMaterial(256, 256, (ctx, w, h) => {
+    ctx.fillStyle = '#efe5d1';
+    ctx.fillRect(0, 0, w, h);
+    for (let i = 0; i < 900; i++) {
+      const px = (i * 73) % w;
+      const py = (i * 137) % h;
+      ctx.fillStyle = i % 2 ? 'rgba(255,255,255,0.14)' : 'rgba(130,110,85,0.08)';
+      ctx.fillRect(px, py, 6, 4);
+    }
+  }, { material: { roughness: 0.9 } });
+
+  // Paneled alpine oak door with wrought-iron strap hinges & brass knob
+  const doorMat = drawnMaterial(128, 256, (ctx, w, h) => {
+    ctx.fillStyle = '#4e2e19';
+    ctx.fillRect(0, 0, w, h);
+    // Recessed panels
+    ctx.fillStyle = '#3b2111';
+    ctx.fillRect(16, 18, w - 32, 96);
+    ctx.fillRect(16, 132, w - 32, 102);
+    ctx.strokeStyle = '#6e4528';
+    ctx.lineWidth = 4;
+    ctx.strokeRect(18, 20, w - 36, 92);
+    ctx.strokeRect(18, 134, w - 36, 98);
+    // Vertical plank grooves
+    ctx.strokeStyle = 'rgba(0,0,0,0.35)';
+    ctx.lineWidth = 2;
+    for (const x of [42, 64, 86]) {
+      ctx.beginPath(); ctx.moveTo(x, 20); ctx.lineTo(x, 232); ctx.stroke();
+    }
+    // Wrought-iron hinge straps
+    ctx.fillStyle = '#1e2024';
+    ctx.fillRect(4, 42, 46, 10);
+    ctx.fillRect(4, 188, 46, 10);
+    // Brass knob
+    ctx.fillStyle = '#e8bd4b';
+    ctx.beginPath(); ctx.arc(w - 22, 130, 7, 0, Math.PI * 2); ctx.fill();
+  }, { material: { roughness: 0.7 } });
+  doorMat.map.wrapS = doorMat.map.wrapT = THREE.ClampToEdgeWrapping;
+  doorMat.map.repeat.set(1, 1);
+
+  // Glowing materials (animated gently in update())
+  const warmGlow = new THREE.MeshStandardMaterial({
+    color: 0xfff2c2, emissive: new THREE.Color(0xffc857), emissiveIntensity: 1.9, roughness: 0.25,
+  });
+  const winGlow = new THREE.MeshStandardMaterial({
+    color: 0xffdf99, emissive: new THREE.Color(0xffb54c), emissiveIntensity: 1.35, roughness: 0.2,
+  });
+  const shopWindows = [makeShopWindowMat(0), makeShopWindowMat(1), makeShopWindowMat(2)];
+  const bulbRed = new THREE.MeshStandardMaterial({
+    color: 0xff5a5f, emissive: new THREE.Color(0xff2a36), emissiveIntensity: 2.1, roughness: 0.2,
+  });
+  const bulbGreen = new THREE.MeshStandardMaterial({
+    color: 0x4be37a, emissive: new THREE.Color(0x1fd15a), emissiveIntensity: 1.9, roughness: 0.2,
+  });
+  const bulbBlue = new THREE.MeshStandardMaterial({
+    color: 0x6ac8ff, emissive: new THREE.Color(0x2fa4ff), emissiveIntensity: 1.9, roughness: 0.2,
+  });
+  const starGold = new THREE.MeshStandardMaterial({
+    color: 0xffe478, emissive: new THREE.Color(0xffbf26), emissiveIntensity: 2.2, roughness: 0.2, metalness: 0.5,
+  });
+
+  // Candy cane red/white spiral stripe texture
+  const candy = drawnMaterial(128, 256, (ctx, w, h) => {
+    ctx.fillStyle = '#faf8f4';
+    ctx.fillRect(0, 0, w, h);
+    ctx.fillStyle = '#c81d25';
+    for (let y = -h; y < h * 2; y += 36) {
+      ctx.beginPath();
+      ctx.moveTo(0, y);
+      ctx.lineTo(w, y + 36);
+      ctx.lineTo(w, y + 54);
+      ctx.lineTo(0, y + 18);
+      ctx.closePath();
+      ctx.fill();
+    }
+  }, { material: { roughness: 0.32 } });
+
+  // Red & white scalloped market awning
+  const awning = drawnMaterial(256, 128, (ctx, w, h) => {
+    const n = 8;
+    for (let i = 0; i < n; i++) {
+      ctx.fillStyle = i % 2 === 0 ? '#b91c24' : '#f7f2e8';
+      ctx.fillRect((i * w) / n, 0, w / n + 1, h);
+    }
+    ctx.fillStyle = 'rgba(0,0,0,0.16)';
+    ctx.fillRect(0, h - 14, w, 14);
+  }, { material: { roughness: 0.78 } });
+
+  const ornamentMats = [
+    colorMat(0xc91e27, 0.18, 0.72),
+    gold,
+    colorMat(0x1f8a4c, 0.2, 0.7),
+    colorMat(0x2862b8, 0.2, 0.7),
+    colorMat(0xd9d9e0, 0.16, 0.85),
+  ];
+
+  return {
+    snow, icicle, pine, pineDark, wood, woodDark, red, redVelvet, green, gold, blue, cream, stone,
+    shingle, fachwerk, doorMat, iron, carrot, coal, reindeerFur, antler, terra,
+    warmGlow, winGlow, shopWindows, bulbRed, bulbGreen, bulbBlue, starGold,
+    candy, awning, ornamentMats,
+    twinkle: [warmGlow, bulbRed, bulbGreen, bulbBlue],
+  };
+}
+
+function makeSignMat(title, subtitle, bg = '#7d151b', border = '#e5b842') {
+  const mat = drawnMaterial(512, 160, (ctx, w, h) => {
+    ctx.fillStyle = bg;
+    ctx.fillRect(0, 0, w, h);
+    ctx.strokeStyle = border;
+    ctx.lineWidth = 8;
+    ctx.strokeRect(10, 10, w - 20, h - 20);
+    ctx.lineWidth = 2;
+    ctx.strokeRect(20, 20, w - 40, h - 40);
+    ctx.fillStyle = '#fff6de';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    // Auto-fit title font size cleanly inside the gilded frame
+    let size = 40;
+    do {
+      ctx.font = `700 ${size}px Georgia, "Times New Roman", serif`;
+      if (ctx.measureText(title).width <= w - 68) break;
+      size -= 2;
+    } while (size > 22);
+    ctx.fillText(title, w / 2, subtitle ? h * 0.42 : h * 0.52);
+    if (subtitle) {
+      ctx.fillStyle = '#f2d388';
+      ctx.font = '600 21px system-ui, sans-serif';
+      ctx.fillText(subtitle, w / 2, h * 0.75);
+    }
+  }, { material: { roughness: 0.45 } });
+  mat.map.wrapS = mat.map.wrapT = THREE.ClampToEdgeWrapping;
+  mat.map.repeat.set(1, 1);
+  return mat;
+}
+
+// ---- Architectural & Festive Pieces -------------------------------------------------------
+
+function addArchway(parent, batch, mats, x, z, facingSign) {
+  const halfSpan = 4.4; // clear 7.6 m driving corridor between pillars
+  const pillarH = 5.7;
+  const beamY = 5.65;
+
+  for (const side of [-1, 1]) {
+    const pz = z + side * halfSpan;
+    // Stone plinth + crimson timber column + gold collar + snow cap
+    batch.add(placed(new THREE.BoxGeometry(1.15, 0.9, 1.15), x, G + 0.45, pz), mats.stone);
+    batch.add(placed(new THREE.BoxGeometry(0.74, pillarH, 0.74), x, G + pillarH / 2 + 0.2, pz), mats.red);
+    batch.add(placed(new THREE.BoxGeometry(0.92, 0.24, 0.92), x, G + 1.0, pz), mats.gold);
+    batch.add(placed(new THREE.BoxGeometry(0.92, 0.24, 0.92), x, G + pillarH + 0.15, pz), mats.gold);
+    batch.add(placed(new THREE.ConeGeometry(0.65, 0.65, 4), x, G + pillarH + 0.6, pz, Math.PI / 4), mats.snow);
+    // Glowing golden finial sphere
+    batch.add(placed(new THREE.SphereGeometry(0.24, 10, 8), x, G + pillarH + 1.05, pz), mats.warmGlow, false);
+    // Pine wreath on pillar face
+    batch.add(placed(new THREE.TorusGeometry(0.42, 0.12, 8, 16), x + facingSign * 0.4, G + 3.2, pz, Math.PI / 2), mats.pine);
+    batch.add(placed(new THREE.BoxGeometry(0.14, 0.24, 0.24), x + facingSign * 0.46, G + 2.8, pz), mats.redVelvet);
+    // Collider strictly on the pillar outside the road
+    addObb(x, pz, 0.62, 0.62, 0, G, G + pillarH);
+  }
+
+  // Overhead crossbeam + pitched snow roof cap
+  const span = halfSpan * 2 + 1.2;
+  batch.add(placed(new THREE.BoxGeometry(0.85, 0.55, span), x, G + beamY, z), mats.woodDark);
+  batch.add(placed(new THREE.BoxGeometry(1.05, 0.22, span + 0.3), x, G + beamY + 0.38, z), mats.snow);
+  // Decorative pine garland swag & glowing bulbs beneath beam
+  for (let i = 0; i <= 14; i++) {
+    const t = i / 14;
+    const gz = z - halfSpan + t * halfSpan * 2;
+    const sag = Math.sin(t * Math.PI) * 0.55;
+    batch.add(placed(new THREE.SphereGeometry(0.18, 7, 6), x, G + beamY - 0.35 - sag, gz), mats.pine, false);
+    const bMat = mats.twinkle[i % mats.twinkle.length];
+    batch.add(placed(new THREE.SphereGeometry(0.1, 7, 6), x + 0.36, G + beamY - 0.45 - sag, gz), bMat, false);
+    batch.add(placed(new THREE.SphereGeometry(0.1, 7, 6), x - 0.36, G + beamY - 0.45 - sag, gz), bMat, false);
+  }
+
+  // Double-sided Welcome Banner Signboard facing both incoming & outgoing drivers
+  const signMat = makeSignMat('★ CHRISTMAS VILLAGE ★', 'LOS REYES · FELIZ NAVIDAD', '#7f141b', '#efc24d');
+  const board = new THREE.Mesh(new THREE.BoxGeometry(0.18, 1.35, 6.2), [
+    signMat, signMat, mats.gold, mats.gold, mats.gold, mats.gold,
+  ]);
+  board.position.set(x, G + beamY + 0.95, z);
+  board.castShadow = true;
+  parent.add(board);
+}
+
+function addLightArch(batch, mats, x, z, halfSpan = 4.3, apex = 5.4, phase = 0) {
+  // Slender dark-iron posts outside road verge + glowing catenary arch overhead
+  for (const side of [-1, 1]) {
+    const pz = z + side * halfSpan;
+    batch.add(placed(new THREE.CylinderGeometry(0.06, 0.08, 3.6, 8), x, G + 1.8, pz), mats.iron);
+  }
+  const segs = 14;
+  for (let i = 0; i <= segs; i++) {
+    const t = i / segs;
+    const pz = z - halfSpan + t * halfSpan * 2;
+    const py = G + 3.55 + Math.sin(t * Math.PI) * (apex - 3.55);
+    const bMat = mats.twinkle[(i + phase) % mats.twinkle.length];
+    batch.add(placed(new THREE.SphereGeometry(0.11, 7, 6), x, py, pz), bMat, false);
+    if (i < segs) {
+      const t2 = (i + 1) / segs;
+      const pz2 = z - halfSpan + t2 * halfSpan * 2;
+      const py2 = G + 3.55 + Math.sin(t2 * Math.PI) * (apex - 3.55);
+      const len = Math.hypot(pz2 - pz, py2 - py);
+      const ang = Math.atan2(py2 - py, pz2 - pz);
+      batch.add(placed(new THREE.CylinderGeometry(0.025, 0.025, len, 5), x, (py + py2) / 2, (pz + pz2) / 2, 0, Math.PI / 2 - ang, 0), mats.iron, false);
+    }
+  }
+}
+
+function addCandyCane(batch, mats, x, z, ry = 0, scale = 1) {
+  const h = 2.1 * scale;
+  const r = 0.1 * scale;
+  const hookR = 0.34 * scale;
+  batch.add(placed(new THREE.CylinderGeometry(r, r, h, 12), x, G + h / 2, z, ry), mats.candy);
+  // Smooth continuous semicircular hook + end cap
+  const hook = new THREE.TorusGeometry(hookR, r, 10, 18, Math.PI);
+  hook.translate(hookR, h, 0);
+  hook.rotateY(ry);
+  hook.translate(x, G, z);
+  batch.add(hook, mats.candy);
+  const tipX = x + Math.cos(ry) * (hookR * 2);
+  const tipZ = z - Math.sin(ry) * (hookR * 2);
+  batch.add(placed(new THREE.SphereGeometry(r, 8, 8), tipX, G + h, tipZ), mats.candy);
+}
+
+function addLantern(batch, mats, x, z) {
+  batch.add(placed(new THREE.CylinderGeometry(0.12, 0.18, 0.45, 8), x, G + 0.225, z), mats.iron);
+  batch.add(placed(new THREE.CylinderGeometry(0.055, 0.08, 3.1, 8), x, G + 1.85, z), mats.iron);
+  batch.add(placed(new THREE.CylinderGeometry(0.24, 0.16, 0.44, 6), x, G + 3.58, z), mats.warmGlow, false);
+  batch.add(placed(new THREE.ConeGeometry(0.32, 0.26, 6), x, G + 3.92, z), mats.iron);
+  batch.add(placed(new THREE.ConeGeometry(0.28, 0.12, 6), x, G + 4.02, z), mats.snow);
+  // Tiny festive ribbon & pine sprig halfway up
+  batch.add(placed(new THREE.TorusGeometry(0.14, 0.05, 6, 10), x, G + 2.75, z, 0, Math.PI / 2), mats.pine);
+  batch.add(placed(new THREE.BoxGeometry(0.14, 0.14, 0.14), x, G + 2.6, z), mats.red);
+}
+
+function addSnowman(batch, mats, x, z, ry = 0, scale = 1) {
+  const s = scale;
+  const rot = (lx, lz) => [x + lx * Math.cos(ry) + lz * Math.sin(ry), z - lx * Math.sin(ry) + lz * Math.cos(ry)];
+  // 3 stacked snowballs
+  batch.add(placed(new THREE.SphereGeometry(0.68 * s, 12, 10), x, G + 0.56 * s, z), mats.snow);
+  batch.add(placed(new THREE.SphereGeometry(0.5 * s, 12, 10), x, G + 1.44 * s, z), mats.snow);
+  batch.add(placed(new THREE.SphereGeometry(0.35 * s, 12, 10), x, G + 2.12 * s, z), mats.snow);
+  // Scarf
+  batch.add(placed(new THREE.TorusGeometry(0.35 * s, 0.09 * s, 7, 14), x, G + 1.84 * s, z, 0, Math.PI / 2), mats.redVelvet);
+  const [sx, sz] = rot(0.26 * s, 0.26 * s);
+  batch.add(placed(new THREE.BoxGeometry(0.14 * s, 0.46 * s, 0.08 * s), sx, G + 1.6 * s, sz, ry), mats.redVelvet);
+  // Top hat
+  batch.add(placed(new THREE.CylinderGeometry(0.42 * s, 0.42 * s, 0.06 * s, 12), x, G + 2.42 * s, z), mats.coal);
+  batch.add(placed(new THREE.CylinderGeometry(0.27 * s, 0.25 * s, 0.46 * s, 12), x, G + 2.66 * s, z), mats.coal);
+  batch.add(placed(new THREE.CylinderGeometry(0.275 * s, 0.275 * s, 0.09 * s, 12), x, G + 2.49 * s, z), mats.red);
+  // Carrot nose & coal eyes/buttons (front is +z in local coords)
+  const [nx, nz] = rot(0, 0.44 * s);
+  batch.add(placed(new THREE.ConeGeometry(0.06 * s, 0.34 * s, 7), nx, G + 2.12 * s, nz, ry, Math.PI / 2), mats.carrot);
+  for (const ex of [-0.12 * s, 0.12 * s]) {
+    const [bx, bz] = rot(ex, 0.31 * s);
+    batch.add(placed(new THREE.SphereGeometry(0.042 * s, 6, 6), bx, G + 2.2 * s, bz), mats.coal);
+  }
+  for (const by of [1.28 * s, 1.5 * s, 1.68 * s]) {
+    const [bx, bz] = rot(0, 0.48 * s);
+    batch.add(placed(new THREE.SphereGeometry(0.045 * s, 6, 6), bx, G + by, bz), mats.coal);
+  }
+  // Stick arms
+  for (const side of [-1, 1]) {
+    const [ax, az] = rot(side * 0.62 * s, 0);
+    batch.add(placed(new THREE.CylinderGeometry(0.03 * s, 0.035 * s, 0.85 * s, 6), ax, G + 1.62 * s, az, ry, 0, -side * 1.05), mats.woodDark);
+  }
+}
+
+function addGiftBox(batch, mats, x, z, w, h, d, ry, boxMat, ribbonMat) {
+  batch.add(placed(new THREE.BoxGeometry(w, h, d), x, G + h / 2, z, ry), boxMat);
+  batch.add(placed(new THREE.BoxGeometry(w + 0.05, h + 0.04, d * 0.18), x, G + h / 2, z, ry), ribbonMat);
+  batch.add(placed(new THREE.BoxGeometry(w * 0.18, h + 0.04, d + 0.05), x, G + h / 2, z, ry), ribbonMat);
+  batch.add(placed(new THREE.TorusGeometry(Math.min(w, d) * 0.18, 0.05, 6, 10), x, G + h + 0.09, z, ry), ribbonMat);
+}
+
+function addSnowPine(batch, mats, x, z, height = 7.5, rnd = Math.random) {
+  const trunkH = height * 0.22;
+  batch.add(placed(new THREE.CylinderGeometry(height * 0.025, height * 0.045, trunkH, 7), x, G + trunkH / 2, z), mats.woodDark);
+  const tiers = 4;
+  for (let i = 0; i < tiers; i++) {
+    const f = i / (tiers - 1);
+    const tierH = height * (0.34 - f * 0.09);
+    const tierR = height * (0.29 - f * 0.16);
+    const ty = G + trunkH + height * (0.14 + f * 0.54);
+    const rot = rnd() * Math.PI;
+    batch.add(placed(new THREE.ConeGeometry(tierR, tierH, 8), x, ty, z, rot), i % 2 === 0 ? mats.pine : mats.pineDark);
+    // Frosted snow cap perched on upper half of each bough cone
+    batch.add(placed(new THREE.ConeGeometry(tierR * 0.72, tierH * 0.58, 8), x, ty + tierH * 0.23, z, rot), mats.snow);
+  }
+}
+
+function addCenterpieceTree(parent, batch, mats) {
+  const { cx, cz } = VILLAGE;
+  // Raised festive cobblestone & snow-rimmed plaza island (radius 12.6 m inside the 18.5 m ring)
+  batch.add(placed(new THREE.CylinderGeometry(12.6, 12.9, 0.24, 36), cx, G + 0.12, cz), mats.stone);
+  batch.add(placed(new THREE.CylinderGeometry(12.2, 12.3, 0.28, 36), cx, G + 0.14, cz), mats.snow);
+  // Inner planter curb around the grand tree
+  batch.add(placed(new THREE.CylinderGeometry(4.6, 4.9, 0.55, 16), cx, G + 0.275, cz), mats.red);
+  batch.add(placed(new THREE.CylinderGeometry(4.3, 4.5, 0.62, 16), cx, G + 0.31, cz), mats.snow);
+  // Central collider for the plaza island so vehicles drive cleanly around the roundabout
+  addObb(cx, cz, 9.2, 9.2, 0, G, G + 6);
+  addObb(cx, cz, 9.2, 9.2, Math.PI / 4, G, G + 6);
+
+  // Towering 15.5 m tiered Christmas tree
+  batch.add(placed(new THREE.CylinderGeometry(0.45, 0.65, 2.2, 10), cx, G + 1.5, cz), mats.woodDark);
+  const tiers = 7;
+  for (let i = 0; i < tiers; i++) {
+    const f = i / (tiers - 1);
+    const tierR = 4.65 * (1 - f * 0.78) + 0.45;
+    const tierH = 3.2 - f * 1.25;
+    const ty = G + 2.8 + f * 11.2;
+    batch.add(placed(new THREE.ConeGeometry(tierR, tierH, 14), cx, ty, cz, i * 0.45), i % 2 === 0 ? mats.pine : mats.pineDark);
+    // Snow frosting tips on each bough tier
+    batch.add(placed(new THREE.ConeGeometry(tierR * 0.68, tierH * 0.48, 14), cx, ty + tierH * 0.27, cz, i * 0.45), mats.snow);
+  }
+
+  // Spiral garlands, glowing fairy bulbs & glossy ornaments wrapping the entire tree
+  const totalSteps = 135;
+  for (let i = 0; i < totalSteps; i++) {
+    const t = i / (totalSteps - 1);
+    const angle = t * Math.PI * 2 * 7.5;
+    const y = G + 2.0 + t * 13.0;
+    const r = (4.65 * (1 - t * 0.85) + 0.22);
+    const bx = cx + Math.cos(angle) * r;
+    const bz = cz + Math.sin(angle) * r;
+    const bMat = mats.twinkle[i % mats.twinkle.length];
+    batch.add(placed(new THREE.SphereGeometry(0.115, 7, 6), bx, y, bz), bMat, false);
+    if (i % 2 === 0) {
+      const oAng = angle + 0.38;
+      const ox = cx + Math.cos(oAng) * (r + 0.08);
+      const oz = cz + Math.sin(oAng) * (r + 0.08);
+      batch.add(placed(new THREE.SphereGeometry(0.21, 9, 8), ox, y - 0.16, oz), mats.ornamentMats[i % mats.ornamentMats.length]);
+    }
+  }
+
+  // Radiant spinning 3D Golden Star topper
+  const starGroup = new THREE.Group();
+  starGroup.position.set(cx, G + 16.05, cz);
+  const starShape = new THREE.Shape();
+  for (let i = 0; i < 10; i++) {
+    const r = i % 2 === 0 ? 1.15 : 0.46;
+    const a = (i / 10) * Math.PI * 2 + Math.PI / 2;
+    if (i === 0) starShape.moveTo(Math.cos(a) * r, Math.sin(a) * r);
+    else starShape.lineTo(Math.cos(a) * r, Math.sin(a) * r);
+  }
+  starShape.closePath();
+  const starGeo = new THREE.ExtrudeGeometry(starShape, { depth: 0.24, bevelEnabled: true, bevelSize: 0.06, bevelThickness: 0.06 });
+  starGeo.center();
+  const starMesh = new THREE.Mesh(starGeo, mats.starGold);
+  starGroup.add(starMesh);
+  parent.add(starGroup);
+
+  // Giant wrapped presents clustered around the tree base
+  const giftColors = [mats.red, mats.green, mats.blue, mats.gold, mats.redVelvet];
+  const ribbonColors = [mats.gold, mats.red, mats.cream, mats.green];
+  for (let i = 0; i < 18; i++) {
+    const a = (i / 18) * Math.PI * 2 + (i % 2) * 0.12;
+    const dist = 5.4 + (i % 3) * 1.45;
+    const gw = 0.85 + (i % 4) * 0.25;
+    const gh = 0.65 + ((i * 3) % 4) * 0.24;
+    const gd = 0.8 + ((i * 5) % 3) * 0.26;
+    addGiftBox(
+      batch, mats,
+      cx + Math.cos(a) * dist,
+      cz + Math.sin(a) * dist,
+      gw, gh, gd,
+      a + 0.4,
+      giftColors[i % giftColors.length],
+      ribbonColors[i % ribbonColors.length],
+    );
+  }
+
+  // 8 glowing Victorian lanterns ringing the central plaza island
+  for (let i = 0; i < 8; i++) {
+    const a = (i / 8) * Math.PI * 2 + Math.PI / 8;
+    addLantern(batch, mats, cx + Math.cos(a) * 11.4, cz + Math.sin(a) * 11.4);
+  }
+
+  return starGroup;
+}
+
+function addChalet(parent, batch, mats, cfg, idx = 0) {
+  const { x, z, angle, title, sub, wallHex, trimHex = 0x452a18, shutterHex = 0x1e5c36, lodge = false } = cfg;
+  const W = lodge ? 7.2 : 6.6;
+  const D = lodge ? 5.6 : 5.2;
+  const Hw = lodge ? 4.35 : 3.35;
+  const plinthH = 0.52;
+  const wallMat = makePlankWallMat(wallHex);
+  const upperMat = lodge ? mats.fachwerk : wallMat;
+  const trimMat = colorMat(trimHex, 0.82);
+  const shutterMat = colorMat(shutterHex, 0.72);
+  const winMat = mats.shopWindows[idx % mats.shopWindows.length];
+
+  const g = new THREE.Group();
+  g.position.set(x, G, z);
+  g.rotation.y = angle;
+  parent.add(g);
+
+  const part = (geo, mat, px, py, pz, rx = 0, ry = 0, rz = 0, shadow = true) => {
+    const m = new THREE.Mesh(geo, mat);
+    m.position.set(px, py, pz);
+    if (rx) m.rotation.x = rx;
+    if (ry) m.rotation.y = ry;
+    if (rz) m.rotation.z = rz;
+    m.castShadow = shadow;
+    m.receiveShadow = true;
+    g.add(m);
+    return m;
+  };
+
+  // 1. Hand-laid stone foundation plinth + entry stone steps
+  part(new THREE.BoxGeometry(W + 0.36, plinthH, D + 0.36), mats.stone, 0, plinthH / 2, 0);
+  part(new THREE.BoxGeometry(W + 0.44, 0.08, D + 0.44), mats.snow, 0, plinthH + 0.02, 0, 0, 0, 0, false);
+  // Two stepped stone treads in front of the door
+  part(new THREE.BoxGeometry(1.55, 0.24, 0.65), mats.stone, -1.7, 0.12, D / 2 + 0.38);
+  part(new THREE.BoxGeometry(1.38, 0.22, 0.4), mats.stone, -1.7, 0.34, D / 2 + 0.22);
+
+  // 2. Main chalet walls (two-tier half-timbered on lodges, textured clapboard on market chalets)
+  const lowerH = lodge ? 2.65 : Hw;
+  part(new THREE.BoxGeometry(W, lowerH, D), wallMat, 0, plinthH + lowerH / 2, 0);
+  if (lodge) {
+    const upperH = Hw - lowerH;
+    // Slight alpine jetty overhang on upper half-timbered floor
+    part(new THREE.BoxGeometry(W + 0.24, upperH, D + 0.24), upperMat, 0, plinthH + lowerH + upperH / 2, 0);
+    // Horizontal belt timber beam between stories
+    part(new THREE.BoxGeometry(W + 0.34, 0.18, D + 0.34), trimMat, 0, plinthH + lowerH, 0);
+  }
+
+  // 3. Exposed alpine timber framing: corner posts, top eaves beam & diagonal knee braces
+  for (const sx of [-1, 1]) {
+    for (const sz of [-1, 1]) {
+      part(new THREE.BoxGeometry(0.24, Hw + 0.1, 0.24), trimMat, sx * (W / 2 - 0.02), plinthH + Hw / 2, sz * (D / 2 - 0.02));
+      // Diagonal Bavarian Fachwerk knee brace on front & back
+      part(new THREE.BoxGeometry(0.14, 0.95, 0.14), trimMat, sx * (W / 2 - 0.42), plinthH + Hw - 0.48, sz * (D / 2 + 0.05), 0, 0, sx * 0.72);
+    }
+  }
+  part(new THREE.BoxGeometry(W + 0.32, 0.16, 0.2), trimMat, 0, plinthH + Hw - 0.06, D / 2 + 0.04);
+
+  // 4. Steep pitched alpine gable roof with half-timbered gable wall, cedar shingles, deep eaves, snow blanket & icicles
+  const roofH = lodge ? 2.55 : 2.35;
+  const roofShape = new THREE.Shape();
+  roofShape.moveTo(-W / 2 - 0.15, 0);
+  roofShape.lineTo(0, roofH);
+  roofShape.lineTo(W / 2 + 0.15, 0);
+  roofShape.closePath();
+
+  const gable = new THREE.Mesh(new THREE.ExtrudeGeometry(roofShape, { depth: D + (lodge ? 0.24 : 0), bevelEnabled: false }), mats.fachwerk);
+  gable.position.set(0, plinthH + Hw, -(D + (lodge ? 0.24 : 0)) / 2);
+  gable.castShadow = gable.receiveShadow = true;
+  g.add(gable);
+
+  // Gable timber king-post & collar truss on front facade
+  const fz = D / 2 + (lodge ? 0.15 : 0.04);
+  part(new THREE.BoxGeometry(0.18, roofH - 0.2, 0.14), trimMat, 0, plinthH + Hw + roofH / 2 - 0.05, fz);
+  part(new THREE.BoxGeometry(W * 0.52, 0.16, 0.14), trimMat, 0, plinthH + Hw + roofH * 0.45, fz);
+  // Charming circular glowing attic window in the gable peak
+  part(new THREE.CylinderGeometry(0.46, 0.46, 0.14, 16), trimMat, 0, plinthH + Hw + roofH * 0.64, fz + 0.02, Math.PI / 2);
+  part(new THREE.CylinderGeometry(0.36, 0.36, 0.16, 16), mats.winGlow, 0, plinthH + Hw + roofH * 0.64, fz + 0.03, Math.PI / 2, 0, 0, false);
+
+  const overhangX = 0.78;
+  const overhangZ = 0.82;
+  const slopeLen = Math.hypot(W / 2 + overhangX, roofH + 0.12);
+  const slopeAng = Math.atan2(roofH, W / 2 + overhangX * 0.78);
+  for (const side of [-1, 1]) {
+    const rx = side * (W / 4 + overhangX * 0.36);
+    const ry = plinthH + Hw + roofH / 2 + 0.02;
+    // Dark cedar shingle roof deck
+    part(new THREE.BoxGeometry(slopeLen, 0.2, D + overhangZ * 2), mats.shingle, rx, ry, 0, 0, 0, -side * slopeAng);
+    // Thick overhanging snow blanket resting on roof
+    part(new THREE.BoxGeometry(slopeLen + 0.16, 0.26, D + overhangZ * 2 + 0.14), mats.snow, rx, ry + 0.2, 0, 0, 0, -side * slopeAng, false);
+    // Carved front bargeboard trim along gable edge
+    part(new THREE.BoxGeometry(slopeLen + 0.08, 0.24, 0.14), trimMat, rx, ry - 0.04, D / 2 + overhangZ - 0.05, 0, 0, -side * slopeAng);
+    // Exposed wooden rafter tails along side eaves
+    const eaveX = side * (W / 2 + overhangX * 0.78);
+    const eaveY = plinthH + Hw - 0.14;
+    for (let r = -2; r <= 2; r++) {
+      part(new THREE.BoxGeometry(0.42, 0.12, 0.12), trimMat, eaveX - side * 0.18, eaveY, r * (D * 0.22));
+    }
+    // Glistening tapered icicles hanging along side eaves
+    for (let k = 0; k < 8; k++) {
+      const iz = -D / 2 - 0.4 + (k / 7) * (D + 0.8);
+      const ih = 0.28 + ((k * 37 + idx * 13) % 5) * 0.07;
+      part(new THREE.ConeGeometry(0.04, ih, 5), mats.icicle, eaveX, eaveY - ih / 2, iz, Math.PI, 0, 0, false);
+    }
+  }
+  // Snow ridge cap along roof peak
+  part(new THREE.CylinderGeometry(0.22, 0.26, D + overhangZ * 2 + 0.18, 8), mats.snow, 0, plinthH + Hw + roofH + 0.24, 0, Math.PI / 2, 0, 0, false);
+
+  // 5. Stepped stone chimney with corbelled crown, terracotta flue pot & snow cap
+  const cx = W * 0.28;
+  const cz = -D * 0.22;
+  const chimBase = plinthH + Hw + 0.4;
+  part(new THREE.BoxGeometry(0.92, 2.55, 0.92), mats.stone, cx, chimBase + 1.25, cz);
+  part(new THREE.BoxGeometry(1.1, 0.2, 1.1), mats.stone, cx, chimBase + 2.55, cz);
+  part(new THREE.BoxGeometry(1.16, 0.16, 1.16), mats.snow, cx, chimBase + 2.72, cz, 0, 0, 0, false);
+  part(new THREE.CylinderGeometry(0.18, 0.22, 0.42, 10), mats.terra, cx, chimBase + 2.95, cz);
+
+  // 6. Front facade (+z): recessed paneled oak door, deep casing, wall lantern, pine wreath & rich shopfront window
+  const doorX = -1.7;
+  part(new THREE.BoxGeometry(1.36, 2.34, 0.2), trimMat, doorX, plinthH + 1.17, D / 2 + 0.04);
+  part(new THREE.BoxGeometry(1.12, 2.16, 0.16), [
+    mats.woodDark, mats.woodDark, mats.woodDark, mats.woodDark, mats.doorMat, mats.woodDark,
+  ], doorX, plinthH + 1.1, D / 2 + 0.07);
+  // Pine wreath + velvet bow on door
+  part(new THREE.TorusGeometry(0.32, 0.085, 7, 14), mats.pine, doorX, plinthH + 1.56, D / 2 + 0.18);
+  part(new THREE.BoxGeometry(0.18, 0.18, 0.09), mats.redVelvet, doorX, plinthH + 1.26, D / 2 + 0.2);
+  // Hanging wrought-iron porch lantern beside the door
+  part(new THREE.BoxGeometry(0.06, 0.06, 0.38), mats.iron, doorX + 0.82, plinthH + 2.1, D / 2 + 0.2);
+  part(new THREE.CylinderGeometry(0.12, 0.08, 0.28, 6), mats.warmGlow, doorX + 0.82, plinthH + 1.9, D / 2 + 0.36, 0, 0, 0, false);
+  part(new THREE.ConeGeometry(0.16, 0.12, 6), mats.iron, doorX + 0.82, plinthH + 2.08, D / 2 + 0.36);
+
+  // Rich backlit Christmas shop display window + deep wooden casing + counter + scalloped awning & brackets
+  const winX = 1.15;
+  part(new THREE.BoxGeometry(3.26, 1.56, 0.18), trimMat, winX, plinthH + 1.66, D / 2 + 0.03);
+  part(new THREE.BoxGeometry(3.04, 1.38, 0.16), [
+    trimMat, trimMat, trimMat, trimMat, winMat, trimMat,
+  ], winX, plinthH + 1.66, D / 2 + 0.06, 0, 0, 0, false);
+  // Projecting shop counter shelf with colorful holiday parcels / treats on display
+  part(new THREE.BoxGeometry(3.4, 0.14, 0.68), mats.wood, winX, plinthH + 0.92, D / 2 + 0.34);
+  for (const bx of [winX - 1.2, winX + 1.2]) {
+    part(new THREE.BoxGeometry(0.12, 0.42, 0.12), trimMat, bx, plinthH + 0.72, D / 2 + 0.28, 0.65);
+  }
+  // Tiny festive shop parcels on counter
+  part(new THREE.BoxGeometry(0.28, 0.24, 0.26), mats.red, winX - 0.85, plinthH + 1.1, D / 2 + 0.42, 0, 0.2);
+  part(new THREE.BoxGeometry(0.22, 0.28, 0.22), mats.green, winX + 0.8, plinthH + 1.12, D / 2 + 0.42, 0, -0.3);
+  part(new THREE.BoxGeometry(0.24, 0.2, 0.24), mats.gold, winX + 0.48, plinthH + 1.08, D / 2 + 0.44, 0, 0.15);
+
+  // Red & white striped market awning with front valance + timber support brackets
+  part(new THREE.BoxGeometry(3.6, 0.1, 1.24), mats.awning, winX, plinthH + 2.58, D / 2 + 0.56, 0.32);
+  part(new THREE.BoxGeometry(3.6, 0.22, 0.06), mats.awning, winX, plinthH + 2.28, D / 2 + 1.14);
+  for (const bx of [winX - 1.6, winX + 1.6]) {
+    part(new THREE.BoxGeometry(0.09, 0.82, 0.09), trimMat, bx, plinthH + 2.24, D / 2 + 0.36, 0.95);
+  }
+
+  // 7. Second-floor alpine balcony & upper glowing windows on taller lodge buildings
+  if (lodge) {
+    const balY = plinthH + lowerH + 0.08;
+    // Projecting timber balcony deck
+    part(new THREE.BoxGeometry(4.4, 0.16, 1.05), trimMat, 0, balY, D / 2 + 0.58);
+    // Railing posts + top rail + balusters + snow frosting
+    for (let i = 0; i <= 8; i++) {
+      const rx = -2.08 + (i / 8) * 4.16;
+      part(new THREE.BoxGeometry(0.09, 0.82, 0.09), trimMat, rx, balY + 0.46, D / 2 + 1.02);
+    }
+    part(new THREE.BoxGeometry(4.36, 0.1, 0.12), trimMat, 0, balY + 0.88, D / 2 + 1.02);
+    part(new THREE.BoxGeometry(4.42, 0.08, 0.15), mats.snow, 0, balY + 0.96, D / 2 + 1.02, 0, 0, 0, false);
+    // Twin glowing upper French windows with shutters
+    for (const ux of [-1.15, 1.15]) {
+      part(new THREE.BoxGeometry(1.16, 1.24, 0.14), trimMat, ux, balY + 0.78, D / 2 + 0.12);
+      part(new THREE.BoxGeometry(1.0, 1.08, 0.16), [
+        trimMat, trimMat, trimMat, trimMat, winMat, trimMat,
+      ], ux, balY + 0.78, D / 2 + 0.14, 0, 0, 0, false);
+      for (const sh of [-1, 1]) {
+        part(new THREE.BoxGeometry(0.32, 1.16, 0.08), shutterMat, ux + sh * 0.74, balY + 0.78, D / 2 + 0.15);
+      }
+    }
+  }
+
+  // 8. Side windows with carved wooden shutters & evergreen holly flowerboxes
+  for (const sx of [-1, 1]) {
+    const wx = sx * (W / 2 + 0.04);
+    part(new THREE.BoxGeometry(0.16, 1.32, 1.56), trimMat, wx, plinthH + 1.68, 0);
+    part(new THREE.BoxGeometry(0.18, 1.14, 1.38), [
+      winMat, winMat, trimMat, trimMat, trimMat, trimMat,
+    ], wx, plinthH + 1.68, 0, 0, 0, 0, false);
+    // Carved side shutters
+    for (const sz of [-0.94, 0.94]) {
+      part(new THREE.BoxGeometry(0.08, 1.26, 0.36), shutterMat, wx + sx * 0.04, plinthH + 1.68, sz);
+    }
+    // Timber flowerbox filled with evergreen boughs & red holly berries
+    part(new THREE.BoxGeometry(0.34, 0.24, 1.62), mats.wood, wx + sx * 0.16, plinthH + 0.92, 0);
+    for (let p = -2; p <= 2; p++) {
+      part(new THREE.SphereGeometry(0.18, 7, 6), mats.pine, wx + sx * 0.18, plinthH + 1.08, p * 0.32);
+      if (p % 2 === 0) part(new THREE.SphereGeometry(0.06, 6, 5), mats.red, wx + sx * 0.28, plinthH + 1.14, p * 0.32);
+    }
+  }
+
+  // 9. Painted wooden shop signboard mounted cleanly in the front gable
+  const signMat = makeSignMat(title, sub, '#5c1218', '#f0c552');
+  const signY = lodge ? plinthH + Hw + 0.56 : plinthH + Hw + 0.58;
+  const sign = new THREE.Mesh(new THREE.BoxGeometry(4.4, 0.96, 0.16), [
+    mats.gold, mats.gold, mats.gold, mats.gold, signMat, mats.woodDark,
+  ]);
+  sign.position.set(0, signY, D / 2 + (lodge ? 0.24 : 0.16));
+  g.add(sign);
+
+  // 10. Draped evergreen pine garland & glowing fairy-light bulbs across the front eaves
+  const bulbY = plinthH + Hw - 0.05;
+  const bulbZ = D / 2 + overhangZ - 0.18;
+  for (let i = 0; i <= 12; i++) {
+    const t = i / 12;
+    const lx = -(W / 2 + 0.2) + t * (W + 0.4);
+    const sag = Math.abs(Math.sin(t * Math.PI * 2)) * 0.24;
+    part(new THREE.SphereGeometry(0.13, 6, 5), mats.pine, lx, bulbY - sag, bulbZ - 0.05, 0, 0, 0, false);
+    part(new THREE.SphereGeometry(0.085, 6, 5), mats.twinkle[(i + idx) % mats.twinkle.length], lx, bulbY - sag - 0.08, bulbZ + 0.06, 0, 0, 0, false);
+  }
+
+  // OBB collider matching chalet footprint
+  addObb(x, z, W / 2 + 0.35, D / 2 + 0.55, angle, G, G + Hw + 2);
+}
+
+function addSantaSleigh(batch, mats, x, z, ry) {
+  const cos = Math.cos(ry);
+  const sin = Math.sin(ry);
+  const toWorld = (lx, lz) => [x + lx * cos + lz * sin, z - lx * sin + lz * cos];
+
+  // Crimson & gold sleigh runners + carved body
+  for (const sz of [-0.72, 0.72]) {
+    const [rx, rz] = toWorld(0, sz);
+    batch.add(placed(new THREE.BoxGeometry(3.4, 0.1, 0.12), rx, G + 0.12, rz, ry), mats.gold);
+    const [fx, fz] = toWorld(1.75, sz);
+    batch.add(placed(new THREE.TorusGeometry(0.32, 0.06, 6, 10, Math.PI), fx, G + 0.42, fz, ry, 0, -Math.PI / 2), mats.gold);
+    for (const sx of [-1.0, 0.0, 1.0]) {
+      const [px, pz] = toWorld(sx, sz);
+      batch.add(placed(new THREE.CylinderGeometry(0.05, 0.05, 0.52, 6), px, G + 0.38, pz), mats.gold);
+    }
+  }
+  const [bx, bz] = toWorld(-0.1, 0);
+  batch.add(placed(new THREE.BoxGeometry(2.8, 0.9, 1.5), bx, G + 0.98, bz, ry), mats.red);
+  const [bkx, bkz] = toWorld(-1.35, 0);
+  batch.add(placed(new THREE.BoxGeometry(0.28, 1.25, 1.56), bkx, G + 1.48, bkz, ry), mats.redVelvet);
+  const [trimX, trimZ] = toWorld(-0.1, 0);
+  batch.add(placed(new THREE.BoxGeometry(2.9, 0.14, 1.6), trimX, G + 1.42, trimZ, ry), mats.gold);
+
+  // Overflowing gift sack & colorful presents inside the sleigh
+  const [sx, sz] = toWorld(-0.55, 0);
+  batch.add(placed(new THREE.SphereGeometry(0.68, 10, 8), sx, G + 1.65, sz), mats.wood);
+  const [g1x, g1z] = toWorld(0.45, -0.32);
+  batch.add(placed(new THREE.BoxGeometry(0.55, 0.55, 0.55), g1x, G + 1.55, g1z, ry + 0.3), mats.green);
+  const [g2x, g2z] = toWorld(0.55, 0.32);
+  batch.add(placed(new THREE.BoxGeometry(0.48, 0.62, 0.48), g2x, G + 1.58, g2z, ry - 0.2), mats.blue);
+
+  // 4 Stylized Reindeer in two pairs hitched ahead (+x), with glowing red-nosed Rudolph in front!
+  const pairs = [
+    [3.4, -0.68, false],
+    [3.4, 0.68, false],
+    [6.0, -0.68, true], // Rudolph!
+    [6.0, 0.68, false],
+  ];
+  for (const [lx, lz, isRudolph] of pairs) {
+    const [rx, rz] = toWorld(lx, lz);
+    // Body
+    batch.add(placed(new THREE.BoxGeometry(1.25, 0.54, 0.44), rx, G + 1.05, rz, ry), mats.reindeerFur);
+    // 4 Legs
+    for (const dx of [-0.45, 0.45]) {
+      for (const dz of [-0.15, 0.15]) {
+        const [px, pz] = toWorld(lx + dx, lz + dz);
+        batch.add(placed(new THREE.CylinderGeometry(0.055, 0.045, 0.85, 6), px, G + 0.42, pz), mats.reindeerFur);
+      }
+    }
+    // Neck & Head
+    const [nx, nz] = toWorld(lx + 0.62, lz);
+    batch.add(placed(new THREE.CylinderGeometry(0.13, 0.17, 0.65, 7), nx, G + 1.48, nz, ry, 0, -0.32), mats.reindeerFur);
+    const [hx, hz] = toWorld(lx + 0.86, lz);
+    batch.add(placed(new THREE.BoxGeometry(0.48, 0.28, 0.28), hx, G + 1.78, hz, ry), mats.reindeerFur);
+    // Antlers
+    for (const side of [-0.14, 0.14]) {
+      const [ax, az] = toWorld(lx + 0.72, lz + side);
+      batch.add(placed(new THREE.CylinderGeometry(0.03, 0.04, 0.58, 5), ax, G + 2.12, az, ry, side * 2.2, 0.25), mats.antler);
+    }
+    // Red festive harness collar
+    const [cx2, cz2] = toWorld(lx + 0.52, lz);
+    batch.add(placed(new THREE.TorusGeometry(0.2, 0.05, 6, 10), cx2, G + 1.28, cz2, ry + Math.PI / 2), mats.red);
+    // Rudolph's glowing red nose!
+    if (isRudolph) {
+      const [rnx, rnz] = toWorld(lx + 1.14, lz);
+      batch.add(placed(new THREE.SphereGeometry(0.085, 8, 8), rnx, G + 1.78, rnz), mats.bulbRed, false);
+    }
+  }
+  addObb(x + cos * 2.2, z - sin * 2.2, 4.4, 1.6, ry, G, G + 2.5);
+}
+
+function addFestiveGazebo(batch, mats, x, z) {
+  const R = 4.3;
+  // Stepped octagonal stone platform
+  batch.add(placed(new THREE.CylinderGeometry(R + 0.4, R + 0.55, 0.22, 8), x, G + 0.11, z), mats.stone);
+  batch.add(placed(new THREE.CylinderGeometry(R, R + 0.12, 0.42, 8), x, G + 0.21, z), mats.stone);
+  for (let i = 0; i < 8; i++) {
+    const a = (i / 8) * Math.PI * 2;
+    const aNext = ((i + 1) / 8) * Math.PI * 2;
+    const px = x + Math.cos(a) * (R - 0.42);
+    const pz = z + Math.sin(a) * (R - 0.42);
+    const nx = x + Math.cos(aNext) * (R - 0.42);
+    const nz = z + Math.sin(aNext) * (R - 0.42);
+    // Column plinth + turned column + capital + glowing frieze bulb
+    batch.add(placed(new THREE.BoxGeometry(0.32, 0.38, 0.32), px, G + 0.58, pz), mats.stone);
+    batch.add(placed(new THREE.CylinderGeometry(0.11, 0.14, 3.1, 8), px, G + 2.15, pz), mats.cream);
+    batch.add(placed(new THREE.BoxGeometry(0.28, 0.16, 0.28), px, G + 3.68, pz), mats.gold);
+    batch.add(placed(new THREE.SphereGeometry(0.12, 7, 6), px, G + 3.52, pz), mats.twinkle[i % mats.twinkle.length], false);
+
+    // Timber frieze & draped pine garland connecting every pair of columns
+    const mx = (px + nx) / 2;
+    const mz = (pz + nz) / 2;
+    const segLen = Math.hypot(nx - px, nz - pz);
+    const segAng = Math.atan2(-(nz - pz), nx - px);
+    batch.add(placed(new THREE.BoxGeometry(segLen, 0.24, 0.18), mx, G + 3.68, mz, segAng), mats.woodDark);
+    for (let k = 1; k <= 3; k++) {
+      const f = k / 4;
+      const gx = px + (nx - px) * f;
+      const gz = pz + (nz - pz) * f;
+      const sag = Math.sin(f * Math.PI) * 0.28;
+      batch.add(placed(new THREE.SphereGeometry(0.14, 6, 5), gx, G + 3.45 - sag, gz), mats.pine, false);
+    }
+    // Balustrade railings on 6 sides (leave front 2 north-facing bays open as grand entry!)
+    if (i !== 5 && i !== 6) {
+      batch.add(placed(new THREE.BoxGeometry(segLen - 0.2, 0.1, 0.12), mx, G + 1.28, mz, segAng), mats.cream);
+      batch.add(placed(new THREE.BoxGeometry(segLen - 0.2, 0.08, 0.15), mx, G + 1.36, mz, segAng), mats.snow, false);
+      for (let b = 1; b <= 4; b++) {
+        const bf = b / 5;
+        batch.add(placed(new THREE.CylinderGeometry(0.035, 0.035, 0.85, 6), px + (nx - px) * bf, G + 0.85, pz + (nz - pz) * bf), mats.cream);
+      }
+    }
+  }
+  // Scalloped red velvet cupola roof + frosted snow cap + lantern chandelier
+  batch.add(placed(new THREE.ConeGeometry(R + 0.72, 2.35, 8), x, G + 4.88, z), mats.redVelvet);
+  batch.add(placed(new THREE.ConeGeometry(R + 0.76, 1.45, 8), x, G + 5.38, z), mats.snow);
+  batch.add(placed(new THREE.SphereGeometry(0.3, 10, 8), x, G + 6.24, z), mats.starGold, false);
+  batch.add(placed(new THREE.CylinderGeometry(0.03, 0.03, 1.4, 6), x, G + 3.3, z), mats.iron);
+  batch.add(placed(new THREE.OctahedronGeometry(0.48, 0), x, G + 2.55, z), mats.starGold, false);
+  addObb(x, z, R * 0.88, R * 0.88, 0, G, G + 4.5);
+}
+
+// ---- Falling Snow Particle System (active only near the Christmas Village) ----------------
+function buildSnowfall(parent) {
+  const COUNT = 850;
+  const positions = new Float32Array(COUNT * 3);
+  const speeds = new Float32Array(COUNT);
+  const phases = new Float32Array(COUNT);
+  for (let i = 0; i < COUNT; i++) {
+    positions[i * 3] = VILLAGE.cx + (Math.random() - 0.5) * 124;
+    positions[i * 3 + 1] = G + 0.5 + Math.random() * 24;
+    positions[i * 3 + 2] = VILLAGE.cz + (Math.random() - 0.5) * 104;
+    speeds[i] = 1.4 + Math.random() * 1.8;
+    phases[i] = Math.random() * Math.PI * 2;
+  }
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+
+  // Soft circular snowflake sprite texture
+  const c = document.createElement('canvas');
+  c.width = c.height = 32;
+  const ctx = c.getContext('2d');
+  const g = ctx.createRadialGradient(16, 16, 1, 16, 16, 15);
+  g.addColorStop(0, 'rgba(255,255,255,1)');
+  g.addColorStop(0.55, 'rgba(240,248,255,0.85)');
+  g.addColorStop(1, 'rgba(240,248,255,0)');
+  ctx.fillStyle = g;
+  ctx.fillRect(0, 0, 32, 32);
+
+  const mat = new THREE.PointsMaterial({
+    map: new THREE.CanvasTexture(c),
+    size: 0.32,
+    transparent: true,
+    opacity: 0.9,
+    depthWrite: false,
+  });
+  const points = new THREE.Points(geo, mat);
+  points.frustumCulled = false;
+  points.visible = false;
+  parent.add(points);
+  return { points, positions, speeds, phases, count: COUNT };
+}
+
+// ---- Main Builder -------------------------------------------------------------------------
+export function buildChristmasVillage(scene) {
+  const root = new THREE.Group();
+  root.name = 'ChristmasVillage';
+  scene.add(root);
+
+  const mats = makeMaterials();
+  const batch = makeBatcher();
+  let seed = 12252026;
+  const rnd = () => ((seed = (seed * 16807) % 2147483647) - 1) / 2147483646;
+
+  // 1. Twin Grand Welcome Archways (West & East entrances)
+  addArchway(root, batch, mats, VILLAGE.westGate.x, VILLAGE.cz, -1);
+  addArchway(root, batch, mats, VILLAGE.eastGate.x, VILLAGE.cz, 1);
+
+  // 2. Overhead Twinkling Light-Tunnel Arches along West & East Drive-Through Boulevards
+  [-10, -3, 4, 11].forEach((x, i) => addLightArch(batch, mats, x, VILLAGE.cz, 4.35, 5.45, i));
+  [65, 72, 79, 86].forEach((x, i) => addLightArch(batch, mats, x, VILLAGE.cz, 4.35, 5.45, i + 2));
+
+  // 3. Giant Candy Canes & Victorian Lanterns lining the entire drive-through avenue + roundabout
+  for (const x of [-13.5, -6.5, 0.5, 7.5, 14.5, 61.5, 68.5, 75.5, 82.5, 89.5]) {
+    for (const side of [-1, 1]) {
+      addCandyCane(batch, mats, x, VILLAGE.cz + side * 4.75, side > 0 ? Math.PI / 2 : -Math.PI / 2, 1.05);
+    }
+  }
+  for (const x of [-9.5, 4.5, 71.5, 85.5]) {
+    for (const side of [-1, 1]) {
+      addLantern(batch, mats, x, VILLAGE.cz + side * 5.2);
+    }
+  }
+  // Roundabout outer ring candy canes & lanterns (skipping the West & East roadway openings)
+  for (let i = 0; i < 16; i++) {
+    const a = (i / 16) * Math.PI * 2;
+    if (Math.abs(Math.sin(a)) < 0.34) continue; // keep west/east entry lanes completely open
+    const rx = VILLAGE.cx + Math.cos(a) * 23.6;
+    const rz = VILLAGE.cz + Math.sin(a) * 23.6;
+    if (i % 2 === 0) addLantern(batch, mats, rx, rz);
+    else addCandyCane(batch, mats, rx, rz, -a + Math.PI / 2, 1.15);
+  }
+
+  // 4. Towering Centerpiece Christmas Tree Plaza & Spinning Star
+  const starGroup = addCenterpieceTree(root, batch, mats);
+
+  // 5. 10 Cozy Snow-Roofed Christmas Market Chalets & Two-Story Alpine Lodges facing the drive-through route
+  const chalets = [
+    // West boulevard (North & South)
+    { x: -6, z: 212.5, angle: 0, title: "SANTA'S WORKSHOP", sub: 'NORTH POLE', wallHex: 0x9e2428, shutterHex: 0x1e5c36, lodge: true },
+    { x: 7, z: 211.8, angle: 0.06, title: 'HOT COCOA', sub: '& FRESH CHURROS', wallHex: 0x8a5836, shutterHex: 0x8f1e24 },
+    { x: -6, z: 235.5, angle: Math.PI, title: 'NORTH POLE POST', sub: 'LETTERS TO SANTA', wallHex: 0x24593a, shutterHex: 0x9e2428 },
+    { x: 7, z: 236.2, angle: Math.PI - 0.06, title: 'TOY SHOP', sub: 'WOODEN TOYS', wallHex: 0xc9b597, shutterHex: 0x9e2428, lodge: true },
+    // Framing the Central Tree Roundabout
+    { x: 20, z: 199.5, angle: 0.62, title: 'GINGERBREAD', sub: 'ALPINE BAKERY', wallHex: 0x9c6236, shutterHex: 0x215c38, lodge: true },
+    { x: 56, z: 199.5, angle: -0.62, title: 'TAMALES & ROMPOPE', sub: 'NAVIDAD TICA', wallHex: 0x8c232d, shutterHex: 0x1e5c36, lodge: true },
+    { x: 20, z: 248.5, angle: Math.PI - 0.62, title: 'ORNAMENT MARKET', sub: 'GLASS & GOLD', wallHex: 0x264173, shutterHex: 0x9c2026 },
+    { x: 56, z: 248.5, angle: Math.PI + 0.62, title: 'CANDY SHOP', sub: 'PEPPERMINT LANE', wallHex: 0xb0282f, shutterHex: 0x1d5b35 },
+    // East boulevard (North & South)
+    { x: 76, z: 212.5, angle: 0, title: 'MUSIC BOX', sub: 'CAROLS & BELLS', wallHex: 0x265d63, shutterHex: 0x9c2026 },
+    { x: 76, z: 235.5, angle: Math.PI, title: 'WINTER LODGE', sub: 'LOS REYES', wallHex: 0x6b452c, shutterHex: 0x1e5c36, lodge: true },
+  ];
+  chalets.forEach((c, i) => addChalet(root, batch, mats, c, i));
+
+  // 6. Santa's Sleigh & 4 Reindeer (North Lawn spotlight) + Festive Bandstand Gazebo (South Lawn)
+  addSantaSleigh(batch, mats, 35.5, 194.5, -0.18);
+  addFestiveGazebo(batch, mats, 38, 255.5);
+
+  // 7. Smiling Snowmen scattered around the lawns
+  const snowmen = [
+    [-12.5, 217, 0.35, 1.05],
+    [13.5, 217.5, -0.45, 0.95],
+    [13.5, 230.5, Math.PI + 0.4, 1.0],
+    [62.5, 217.5, 0.45, 1.0],
+    [62.5, 230.5, Math.PI - 0.4, 0.95],
+    [88.5, 231, Math.PI + 0.3, 1.1],
+    [45.5, 195.5, 0.1, 0.9],
+    [30.5, 254.5, Math.PI - 0.25, 0.95],
+  ];
+  for (const [sx, sz, sry, sc] of snowmen) addSnowman(batch, mats, sx, sz, sry, sc);
+
+  // 8. Ring of Snow-Dusted Pine Trees framing the outer park perimeter (zero road overlap!)
+  const isClearForTree = (tx, tz) => {
+    if (!pointInPolygon(tx, tz, VILLAGE_POLY)) return false;
+    // Stay well clear of West/East drive-through road corridor
+    if (Math.abs(tz - VILLAGE.cz) < 16.5 && tx > -25 && tx < 102) return false;
+    // Stay outside central roundabout & inner chalets
+    if (Math.hypot(tx - VILLAGE.cx, tz - VILLAGE.cz) < 33.5) return false;
+    // Stay clear of sleigh & gazebo
+    if (Math.hypot(tx - 38, tz - 194.5) < 9.5) return false;
+    if (Math.hypot(tx - 38, tz - 255.5) < 8.5) return false;
+    return true;
+  };
+  let planted = 0;
+  for (let tries = 0; tries < 550 && planted < 68; tries++) {
+    const tx = -22 + rnd() * 121;
+    const tz = 176 + rnd() * 96;
+    if (!isClearForTree(tx, tz)) continue;
+    const h = 5.8 + rnd() * 5.2;
+    addSnowPine(batch, mats, tx, tz, h, rnd);
+    addObb(tx, tz, 0.45, 0.45, 0, G, G + 3);
+    planted++;
+  }
+
+  batch.flush(root);
+
+  // 9. Warm Festive Point Lights (enabled dynamically only when player is near the village)
+  const lights = [
+    [VILLAGE.cx, G + 8.5, VILLAGE.cz, 0xffd180, 95, 42],
+    [VILLAGE.westGate.x, G + 5.2, VILLAGE.cz, 0xffcb78, 36, 22],
+    [VILLAGE.eastGate.x, G + 5.2, VILLAGE.cz, 0xffcb78, 36, 22],
+    [38, G + 4.8, 195, 0xffd796, 30, 22],
+    [38, G + 4.8, 255, 0xffd796, 30, 22],
+  ].map(([lx, ly, lz, hex, intensity, dist]) => {
+    const l = new THREE.PointLight(hex, intensity, dist, 1.5);
+    l.position.set(lx, ly, lz);
+    l.visible = false;
+    root.add(l);
+    return l;
+  });
+
+  // 10. Falling Snow Particles
+  const snow = buildSnowfall(root);
+
+  let phase = 0;
+  function update(dt, playerPos) {
+    const dist = Math.hypot(playerPos.x - VILLAGE.cx, playerPos.z - VILLAGE.cz);
+    const active = dist < 135;
+    for (const l of lights) l.visible = active;
+    snow.points.visible = active;
+    if (!active) return;
+
+    phase += dt;
+    // Spin golden tree star gently
+    starGroup.rotation.y = phase * 0.55;
+    // Softly twinkle the 4 festive bulb colors out of phase
+    mats.twinkle[0].emissiveIntensity = 1.65 + 0.55 * Math.sin(phase * 2.6);
+    mats.twinkle[1].emissiveIntensity = 1.6 + 0.65 * Math.sin(phase * 3.1 + 1.5);
+    mats.twinkle[2].emissiveIntensity = 1.5 + 0.6 * Math.sin(phase * 2.8 + 3.1);
+    mats.twinkle[3].emissiveIntensity = 1.5 + 0.6 * Math.sin(phase * 3.4 + 4.7);
+
+    // Drift falling snow softly around the village
+    const pos = snow.positions;
+    for (let i = 0; i < snow.count; i++) {
+      const idx = i * 3;
+      pos[idx] += Math.sin(phase * 0.9 + snow.phases[i]) * dt * 0.65;
+      pos[idx + 1] -= snow.speeds[i] * dt;
+      pos[idx + 2] += Math.cos(phase * 0.75 + snow.phases[i]) * dt * 0.5;
+      if (pos[idx + 1] < G + 0.1) {
+        pos[idx] = VILLAGE.cx + ((i * 73) % 124) - 62 + Math.sin(phase + i) * 3;
+        pos[idx + 1] = G + 22 + (i % 5);
+        pos[idx + 2] = VILLAGE.cz + ((i * 41) % 104) - 52;
+      }
+    }
+    snow.points.geometry.attributes.position.needsUpdate = true;
+  }
+
+  return { root, update };
+}

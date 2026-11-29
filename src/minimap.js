@@ -1,5 +1,6 @@
 import { ROADS, AREAS, FENCE, LOT, AREA_COLOR } from './world.js';
 import { COAST_AREAS, BEACHES } from './coast.js';
+import { VILLAGE } from './christmas.js';
 
 // Round map in the corner of the HUD. You sit at the centre and the way you are facing (or the
 // car's nose) is up; an N on the rim shows north and a dot on the rim points home once the
@@ -177,7 +178,25 @@ export class Minimap {
       ctx.stroke();
     };
     rim(home[0], home[1], pin * 1.25, this.accent);
+    rim(VILLAGE.cx, VILLAGE.cz, pin * 1.15, '#c81d25');
     for (const b of BEACHES) rim(b.x, b.z, pin, this.muted);
+    // Festive star marker inside the minimap when the Christmas Village is in view
+    const [vx, vy] = toScreen(VILLAGE.cx - x, VILLAGE.cz - z);
+    if (vx * vx + vy * vy <= (R - pin * 2.2) ** 2) {
+      ctx.beginPath();
+      for (let i = 0; i < 10; i++) {
+        const rr = i % 2 === 0 ? pin * 1.65 : pin * 0.72;
+        const a = (i / 10) * Math.PI * 2 - Math.PI / 2;
+        if (i === 0) ctx.moveTo(vx + Math.cos(a) * rr, vy + Math.sin(a) * rr);
+        else ctx.lineTo(vx + Math.cos(a) * rr, vy + Math.sin(a) * rr);
+      }
+      ctx.closePath();
+      ctx.fillStyle = '#c81d25';
+      ctx.fill();
+      ctx.strokeStyle = '#ffd15c';
+      ctx.lineWidth = 1.4;
+      ctx.stroke();
+    }
     const wp = extras.waypoint;
     if (wp) {
       const [wx, wy] = toScreen(wp.x - x, wp.z - z);

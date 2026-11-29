@@ -6,6 +6,7 @@ import i4IdleUrl from './audio/i4-idle.mp3';
 import i4RevsUrl from './audio/i4-revs.mp3';
 import doorUrl from './audio/door.mp3';
 import thudUrl from './audio/thud.mp3';
+import { CarolPlayer } from './carols.js';
 
 // Real recordings, all public domain (CC0) from freesound.org, trimmed and levelled:
 //   nature  "Tropical Birds" by dubminister (#214676), from a balcony in Jacó, Costa Rica
@@ -240,6 +241,9 @@ export class Sound {
     this.nextBeepAt = 0;
     this.station = 0;
     this.honkUntil = 0;
+    this.inChristmas = false;
+    this.carols = null;
+    this.onCarol = null;
     this.files = Object.fromEntries(Object.entries(SOUNDS).map(([name, [url]]) => [name, fetch(url).then((r) => r.arrayBuffer())]));
   }
 
@@ -291,6 +295,11 @@ export class Sound {
     this.buildVehicleSynth(ctx);
     this.buildRotor(ctx);
     this.buildRadio(ctx);
+    this.carols = new CarolPlayer(ctx, this.master, this.noiseBuf);
+    if (this.inChristmas) {
+      const started = this.carols.setActive(true);
+      if (started) this.onCarol?.(started);
+    }
 
     const into = { nature: this.muffle, road: this.road };
     this.level = {};
@@ -544,6 +553,14 @@ export class Sound {
     out.gain.setTargetAtTime(0, t + 0.4, 0.05);
   }
 
+  setChristmasZone(inVillage) {
+    const next = !!inVillage;
+    if (next === this.inChristmas) return '';
+    this.inChristmas = next;
+    if (!this.carols) return '';
+    return this.carols.setActive(next);
+  }
+
   update(dt, outside, garage, heli) {
     const { ctx } = this;
     if (!ctx) return;
@@ -554,7 +571,11 @@ export class Sound {
     const car = craft ? null : garage.car;
     const cabin = (car && !garage.chase) || (craft && !heli.chase);
 
-    set(this.nature.gain, craft || !outside ? 0 : cabin ? 0.3 : car ? 0.55 : 0.8, craft ? 0.08 : 0.35);
+    const nextCarol = this.carols?.update();
+    if (nextCarol) this.onCarol?.(nextCarol);
+
+    const natureScale = this.inChristmas ? 0.25 : 1;
+    set(this.nature.gain, craft || !outside ? 0 : (cabin ? 0.3 : car ? 0.55 : 0.8) * natureScale, craft ? 0.08 : 0.35);
     set(this.muffle.frequency, cabin ? 1400 : 18000, 0.2);
 
     if (car !== this.car || craft !== this.craft) {
@@ -582,7 +603,7 @@ export class Sound {
 
     set(this.motor.gain, car ? 0.62 : 0, 0.12);
     if (this.radioGain) {
-      set(this.radioGain.gain, car && this.station ? 0.55 : 0, 0.12);
+      set(this.radioGain.gain, car && this.station && !this.inChristmas ? 0.55 : 0, 0.12);
       this.radioSrc?.forEach((g, i) => set(g.gain, this.station === i + 1 ? 1 : 0, 0.08));
     }
 

@@ -517,6 +517,8 @@ export function buildCar(kind, paint) {
       steering: built.group.userData.steering ? childPath(built.group, built.group.userData.steering) : null,
       lean: built.group.userData.lean ? childPath(built.group, built.group.userData.lean) : null,
       stand: built.group.userData.stand ? childPath(built.group, built.group.userData.stand) : null,
+      speedoNeedle: built.group.userData.speedoNeedle ? childPath(built.group, built.group.userData.speedoNeedle) : null,
+      mirrors: (built.group.userData.mirrors || []).map((m) => childPath(built.group, m)),
     };
     carTemplates.set(kind, tpl);
   }
@@ -532,6 +534,8 @@ export function buildCar(kind, paint) {
   if (tpl.steering) group.userData.steering = nodeAt(group, tpl.steering);
   if (tpl.lean) group.userData.lean = nodeAt(group, tpl.lean);
   if (tpl.stand) group.userData.stand = nodeAt(group, tpl.stand);
+  if (tpl.speedoNeedle) group.userData.speedoNeedle = nodeAt(group, tpl.speedoNeedle);
+  if (tpl.mirrors?.length) group.userData.mirrors = tpl.mirrors.map((p) => nodeAt(group, p));
   return { group, spec: s };
 }
 

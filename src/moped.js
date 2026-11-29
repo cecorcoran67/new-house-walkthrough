@@ -338,19 +338,6 @@ function makeSpeedoMat() {
     ctx.beginPath();
     ctx.arc(cx + 26, cy + 68, 7, 0, Math.PI * 2);
     ctx.fill();
-
-    // Red needle resting at 0
-    const na = Math.PI * 0.82;
-    ctx.strokeStyle = '#d42222';
-    ctx.lineWidth = 4.5;
-    ctx.beginPath();
-    ctx.moveTo(cx - Math.cos(na) * 16, cy - Math.sin(na) * 16);
-    ctx.lineTo(cx + Math.cos(na) * 86, cy + Math.sin(na) * 86);
-    ctx.stroke();
-    ctx.fillStyle = '#222';
-    ctx.beginPath();
-    ctx.arc(cx, cy, 11, 0, Math.PI * 2);
-    ctx.fill();
   }, { material: { roughness: 0.15, metalness: 0.05 } });
 }
 
@@ -678,6 +665,7 @@ export function assembleMoped(shared) {
   nacLower.position.set(0.02, -0.072, 0);
   nacLower.rotation.z = RAKE;
   bars.add(nacLower);
+  const mirrors = [];
   for (const side of [-1, 1]) {
     const wingCurve = new THREE.CatmullRomCurve3([
       new THREE.Vector3(0.015, 0.005, side * 0.03),
@@ -741,8 +729,9 @@ export function assembleMoped(shared) {
     bars.add(boot);
     const mHead = new THREE.Group();
     mHead.position.set(-0.040, 0.185, side * 0.252);
-    mHead.rotation.y = side * 0.34;
-    mHead.rotation.z = -0.10;
+    // Angled slightly inward & upward so the law of reflection looks level back along each side of the road
+    mHead.rotation.y = -side * 0.14;
+    mHead.rotation.z = -0.18;
     const mShell = new THREE.Mesh(new THREE.SphereGeometry(0.046, 18, 12, 0, Math.PI * 2, 0, Math.PI * 0.55), M.chrome);
     mShell.rotation.z = -Math.PI / 2;
     mShell.scale.y = 0.55;
@@ -750,10 +739,15 @@ export function assembleMoped(shared) {
     const mRim = new THREE.Mesh(new THREE.TorusGeometry(0.045, 0.004, 8, 22), rubber);
     mRim.rotation.y = Math.PI / 2;
     mHead.add(mRim);
-    const mGlass = new THREE.Mesh(new THREE.CircleGeometry(0.042, 20), mirrorFace);
+    const mGeo = new THREE.CircleGeometry(0.042, 24);
+    // Mirror UV horizontally so left/right matches a real rearview mirror
+    const mUv = mGeo.attributes.uv;
+    for (let i = 0; i < mUv.count; i++) mUv.setX(i, 1 - mUv.getX(i));
+    const mGlass = new THREE.Mesh(mGeo, mirrorFace);
     mGlass.rotation.y = -Math.PI / 2;
     mGlass.position.x = -0.002;
     mHead.add(mGlass);
+    mirrors.push(mGlass);
     bars.add(mHead);
   }
 
@@ -783,6 +777,19 @@ export function assembleMoped(shared) {
   speedoFace.rotation.z = -Math.PI / 2; // orient 0..60 right-side up for the rider
   speedoFace.position.y = 0.0015;
   speedoGrp.add(speedoFace);
+
+  // Live 3D speedometer needle pivot (rotation.set(0, y, 0): +0.7π = 0 km/h -> 0 = 30 km/h -> -0.7π = 60 km/h)
+  const speedoNeedle = new THREE.Group();
+  speedoNeedle.position.y = 0.003;
+  const needleBlade = new THREE.Mesh(
+    new THREE.BoxGeometry(0.034, 0.0012, 0.0024),
+    new THREE.MeshStandardMaterial({ color: 0xd92020, emissive: 0x3a0505, roughness: 0.3 }),
+  );
+  needleBlade.position.x = 0.011; // extends from -0.006 counterweight to +0.028 tip
+  speedoNeedle.add(needleBlade);
+  const needleHub = new THREE.Mesh(new THREE.CylinderGeometry(0.004, 0.0044, 0.0026, 16), iron);
+  speedoNeedle.add(needleHub);
+  speedoGrp.add(speedoNeedle);
   bars.add(speedoGrp);
 
   // ---- Wire front basket on tubular chrome carrier (attached to steerPivot) -
@@ -1160,6 +1167,73 @@ export function assembleMoped(shared) {
   root.userData.steering = steerPivot;
   root.userData.lean = lean;
   root.userData.stand = stand;
+  root.userData.speedoNeedle = speedoNeedle;
+  root.userData.mirrors = mirrors;
   root.traverse((o) => { if (o.isMesh) o.castShadow = o.receiveShadow = true; });
   return { group: root, spec, paint: frameRed, tail, backup };
+}
+
+// Live physically angled mirror reflections for vehicles carrying userData.mirrors.
+const _mCam = new THREE.PerspectiveCamera(58, 1, 0.18, 600);
+const _mPos = new THREE.Vector3();
+const _mQuat = new THREE.Quaternion();
+const _mNorm = new THREE.Vector3();
+const _mUp = new THREE.Vector3();
+const _mInc = new THREE.Vector3();
+const _mRefl = new THREE.Vector3();
+const _mTarget = new THREE.Vector3();
+
+/**
+ * Renders live world reflections into each mirror glass using the true reflection vector
+ * R = I - 2(I·N)N computed from each mirror's live world orientation (steering, lean, and head angle).
+ */
+export function updateVehicleMirrors(renderer, scene, camera, cars) {
+  const prevTarget = renderer.getRenderTarget();
+  const prevXr = renderer.xr.enabled;
+  renderer.xr.enabled = false;
+
+  for (const car of cars) {
+    const mirrors = car.group.userData.mirrors;
+    if (!mirrors || !mirrors.length) continue;
+    // Only render live mirror reflections when close enough to see them (or while riding)
+    if (camera.position.distanceToSquared(car.group.position) > 144) continue;
+    car.group.updateMatrixWorld(true);
+
+    for (const m of mirrors) {
+      m.getWorldPosition(_mPos);
+      m.getWorldQuaternion(_mQuat);
+      // CircleGeometry front face normal is +Z, up is +Y
+      _mNorm.set(0, 0, 1).applyQuaternion(_mQuat).normalize();
+      _mInc.subVectors(_mPos, camera.position).normalize();
+      const dot = _mInc.dot(_mNorm);
+      // Skip when looking at the chrome back of the mirror
+      if (dot >= -0.02) continue;
+
+      if (!m.userData.mirrorRT) {
+        const rt = new THREE.WebGLRenderTarget(256, 256, {
+          minFilter: THREE.LinearFilter,
+          magFilter: THREE.LinearFilter,
+        });
+        m.userData.mirrorRT = rt;
+        m.material = new THREE.MeshBasicMaterial({ map: rt.texture, color: 0xeaf1f7 });
+      }
+
+      // True law of reflection: R = I - 2(I·N)N
+      _mRefl.copy(_mInc).addScaledVector(_mNorm, -2 * dot).normalize();
+      _mUp.set(0, 1, 0).applyQuaternion(_mQuat).normalize();
+
+      _mCam.position.copy(_mPos).addScaledVector(_mNorm, 0.03);
+      _mCam.up.copy(_mUp);
+      _mTarget.copy(_mPos).addScaledVector(_mRefl, 12);
+      _mCam.lookAt(_mTarget);
+
+      m.visible = false;
+      renderer.setRenderTarget(m.userData.mirrorRT);
+      renderer.render(scene, _mCam);
+      m.visible = true;
+    }
+  }
+
+  renderer.setRenderTarget(prevTarget);
+  renderer.xr.enabled = prevXr;
 }

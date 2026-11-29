@@ -1,10 +1,11 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import map from './map.json';
-import { M, colorMat } from './materials.js';
+import { M, colorMat, drawnMaterial } from './materials.js';
 import { addObb, setFence, insideFence, pointInPolygon, solidAt } from './obstacles.js';
 import { H } from './house.js';
 import { helipadPrecinct } from './heli.js';
+import { christmasPrecinct, christmasRoads, buildChristmasVillage } from './christmas.js';
 import { buildCoast } from './coast.js';
 import { buildInstancedForest } from './trees.js';
 
@@ -19,10 +20,10 @@ const rnd = () => ((seed = (seed * 16807) % 2147483647) - 1) / 2147483646;
 const pick = (list) => list[Math.floor(rnd() * list.length)];
 
 export const LOT = pairs(map.lot); // street-left, street-right, rear-right, rear-left
-export const ROADS = map.roads.map((r) => ({ name: r.n, w: r.w, pts: pairs(r.p) }));
+export const ROADS = [...map.roads.map((r) => ({ name: r.n, w: r.w, pts: pairs(r.p) })), ...christmasRoads()];
 const LOTS = map.lots.map((l) => ({ vacant: !!l.v, pts: pairs(l.p) }));
 export const AREAS = map.areas.map((a) => ({ kind: a.k, pts: pairs(a.p) }));
-AREAS.push(helipadPrecinct());
+AREAS.push(helipadPrecinct(), christmasPrecinct());
 export const FENCE = pairs(map.boundary);
 
 // ---- Road lookup -------------------------------------------------------------------------
@@ -133,7 +134,7 @@ function buildRoads(scene) {
   flatMesh(scene, lines, layerMat(0xd9b23a, 4, 0.7), G + 0.035);
 }
 
-export const AREA_COLOR = { golf: 0x6fa24f, park: 0x5c9447, pitch: 0x86b061, water: 0x3d7fae, wood: 0x35592d, sand: 0xe6d4a0 };
+export const AREA_COLOR = { golf: 0x6fa24f, park: 0x5c9447, pitch: 0x86b061, water: 0x3d7fae, wood: 0x35592d, sand: 0xe6d4a0, snow: 0xeef3f8 };
 function buildAreas(scene) {
   const byKind = {};
   for (const a of AREAS) polygonFill((byKind[a.kind] ||= []), a.pts);
@@ -284,50 +285,280 @@ function placeHouses() {
 function hipRoof() {
   const b = [[-0.5, 0, -0.5], [0.5, 0, -0.5], [0.5, 0, 0.5], [-0.5, 0, 0.5]];
   const r = [[-0.22, 1, 0], [0.22, 1, 0]];
-  const faces = [[b[3], b[2], r[1]], [b[3], r[1], r[0]], [b[1], b[0], r[0]], [b[1], r[0], r[1]], [b[2], b[1], r[1]], [b[0], b[3], r[0]]];
+  const faces = [
+    [b[3], b[2], r[1]], [b[3], r[1], r[0]],
+    [b[1], b[0], r[0]], [b[1], r[0], r[1]],
+    [b[2], b[1], r[1]], [b[0], b[3], r[0]],
+  ];
+  // Planar slope UVs so terracotta barrel-tile courses run cleanly down every roof slope
+  const uvs = [
+    [0, 0, 4, 0, 3.1, 2], [0, 0, 3.1, 2, 0.9, 2],
+    [0, 0, 4, 0, 3.1, 2], [0, 0, 3.1, 2, 0.9, 2],
+    [0, 0, 2.5, 0, 1.25, 2], [0, 0, 2.5, 0, 1.25, 2],
+  ];
   const geo = new THREE.BufferGeometry();
   geo.setAttribute('position', new THREE.Float32BufferAttribute(faces.flat(2), 3));
+  geo.setAttribute('uv', new THREE.Float32BufferAttribute(uvs.flat(), 2));
   geo.computeVertexNormals();
   return geo;
 }
 
-function instanced(scene, geo, mat, count) {
+function makeHouseTextures() {
+  // Fine Mediterranean plaster stucco with subtle vertical AO under eaves & plinth
+  const stucco = drawnMaterial(256, 256, (ctx, w, h) => {
+    const g = ctx.createLinearGradient(0, 0, 0, h);
+    g.addColorStop(0, '#dcd8d1');
+    g.addColorStop(0.14, '#f7f5f1');
+    g.addColorStop(0.88, '#f0ece6');
+    g.addColorStop(1, '#cfc8be');
+    ctx.fillStyle = g;
+    ctx.fillRect(0, 0, w, h);
+    for (let i = 0; i < 1600; i++) {
+      const px = (i * 89) % w;
+      const py = (i * 151) % h;
+      ctx.fillStyle = i % 2 ? 'rgba(255,255,255,0.14)' : 'rgba(90,78,65,0.065)';
+      ctx.fillRect(px, py, 5, 3);
+    }
+  }, { material: { roughness: 0.9 } });
+
+  // Spanish terracotta barrel-tile roof texture (greyscale-tinted so per-instance roof colors shine!)
+  const roofTile = drawnMaterial(256, 256, (ctx, w, h) => {
+    ctx.fillStyle = '#cfcfcf';
+    ctx.fillRect(0, 0, w, h);
+    const cols = 12;
+    const rows = 8;
+    const cw = w / cols;
+    const rh = h / rows;
+    for (let c = 0; c < cols; c++) {
+      const grad = ctx.createLinearGradient(c * cw, 0, (c + 1) * cw, 0);
+      grad.addColorStop(0, '#8f8f8f');
+      grad.addColorStop(0.32, '#efefef');
+      grad.addColorStop(0.68, '#d4d4d4');
+      grad.addColorStop(1, '#7a7a7a');
+      ctx.fillStyle = grad;
+      ctx.fillRect(c * cw, 0, cw, h);
+    }
+    for (let r = 0; r < rows; r++) {
+      const y = r * rh;
+      ctx.fillStyle = 'rgba(0,0,0,0.34)';
+      ctx.fillRect(0, y, w, 3);
+      ctx.fillStyle = 'rgba(255,255,255,0.18)';
+      ctx.fillRect(0, y + 3, w, 2);
+    }
+  }, { material: { roughness: 0.82 } });
+
+  // Modern dark-bronze multi-pane window with subtle golden-hour sky reflection & warm interior hint
+  const windowMat = drawnMaterial(256, 192, (ctx, w, h) => {
+    const g = ctx.createLinearGradient(0, 0, 0, h);
+    g.addColorStop(0, '#364a60');
+    g.addColorStop(0.42, '#5a6e7d');
+    g.addColorStop(0.68, '#b58d5e');
+    g.addColorStop(1, '#6f4e32');
+    ctx.fillStyle = g;
+    ctx.fillRect(0, 0, w, h);
+    // Warm interior soft drape & light accent
+    const warm = ctx.createRadialGradient(w * 0.5, h * 0.62, 6, w * 0.5, h * 0.62, w * 0.48);
+    warm.addColorStop(0, 'rgba(255, 224, 160, 0.58)');
+    warm.addColorStop(1, 'rgba(255, 200, 120, 0)');
+    ctx.fillStyle = warm;
+    ctx.fillRect(0, 0, w, h);
+    // Subtle diagonal glass highlight
+    ctx.fillStyle = 'rgba(255,255,255,0.14)';
+    ctx.beginPath();
+    ctx.moveTo(0, 0); ctx.lineTo(w * 0.42, 0); ctx.lineTo(w * 0.16, h); ctx.lineTo(0, h);
+    ctx.closePath();
+    ctx.fill();
+    // Crisp bronze outer frame & mullions
+    ctx.strokeStyle = '#2a2623';
+    ctx.lineWidth = 14;
+    ctx.strokeRect(7, 7, w - 14, h - 14);
+    ctx.lineWidth = 6;
+    ctx.beginPath();
+    ctx.moveTo(w / 2, 0); ctx.lineTo(w / 2, h);
+    ctx.moveTo(0, h * 0.58); ctx.lineTo(w, h * 0.58);
+    ctx.stroke();
+  }, {
+    material: {
+      roughness: 0.16,
+      metalness: 0.25,
+      emissive: new THREE.Color(0x52391d),
+      emissiveIntensity: 0.35,
+    },
+  });
+  windowMat.map.wrapS = windowMat.map.wrapT = THREE.ClampToEdgeWrapping;
+  windowMat.map.repeat.set(1, 1);
+
+  // Contemporary cedar-slatted sectional garage door
+  const garageMat = drawnMaterial(256, 192, (ctx, w, h) => {
+    ctx.fillStyle = '#5c412d';
+    ctx.fillRect(0, 0, w, h);
+    for (let r = 0; r < 12; r++) {
+      const y = (r * h) / 12;
+      const sh = (r % 3) * 6;
+      ctx.fillStyle = `rgb(${98 + sh},${71 + sh},${50 + sh})`;
+      ctx.fillRect(6, y + 1, w - 12, h / 12 - 2);
+      ctx.fillStyle = 'rgba(0,0,0,0.38)';
+      ctx.fillRect(6, y + h / 12 - 2, w - 12, 2);
+    }
+    ctx.strokeStyle = '#2d2824';
+    ctx.lineWidth = 10;
+    ctx.strokeRect(5, 5, w - 10, h - 10);
+  }, { material: { roughness: 0.72 } });
+  garageMat.map.wrapS = garageMat.map.wrapT = THREE.ClampToEdgeWrapping;
+  garageMat.map.repeat.set(1, 1);
+
+  // Warm recessed entry doorway
+  const entryMat = drawnMaterial(128, 256, (ctx, w, h) => {
+    ctx.fillStyle = '#2e2621';
+    ctx.fillRect(0, 0, w, h);
+    ctx.fillStyle = '#6c472c';
+    ctx.fillRect(16, 16, w - 32, h - 20);
+    // Frosted sidelight strip
+    ctx.fillStyle = '#f2cc8f';
+    ctx.fillRect(w - 28, 22, 10, h - 34);
+    ctx.strokeStyle = '#3b2516';
+    ctx.lineWidth = 4;
+    for (let y = 52; y < h - 30; y += 44) {
+      ctx.beginPath(); ctx.moveTo(20, y); ctx.lineTo(w - 34, y); ctx.stroke();
+    }
+  }, { material: { roughness: 0.65 } });
+  entryMat.map.wrapS = entryMat.map.wrapT = THREE.ClampToEdgeWrapping;
+  entryMat.map.repeat.set(1, 1);
+
+  return {
+    stucco,
+    roofTile,
+    windowMat,
+    garageMat,
+    entryMat,
+    plinth: colorMat(0x7d766d, 0.94),
+    trim: colorMat(0xebe4d8, 0.84),
+    bronze: colorMat(0x2a2724, 0.45, 0.55),
+    sconce: new THREE.MeshStandardMaterial({
+      color: 0xffecc0, emissive: new THREE.Color(0xffbe66), emissiveIntensity: 1.4, roughness: 0.25,
+    }),
+  };
+}
+
+function instanced(scene, geo, mat, count, castShadow = true) {
   const mesh = new THREE.InstancedMesh(geo, mat, count);
-  mesh.castShadow = mesh.receiveShadow = true;
+  mesh.castShadow = castShadow;
+  mesh.receiveShadow = true;
   scene.add(mesh);
   return mesh;
 }
 
 function buildHouses(scene) {
   placeHouses();
-  const walls = instanced(scene, new THREE.BoxGeometry(1, 1, 1), new THREE.MeshStandardMaterial({ roughness: 0.9 }), houses.length);
-  const roofs = instanced(scene, hipRoof(), new THREE.MeshStandardMaterial({ roughness: 0.85 }), houses.length);
-  const glazing = instanced(scene, new THREE.BoxGeometry(1, 1, 1), M.glass, houses.length * 2);
-  glazing.castShadow = false;
+  const hm = makeHouseTextures();
+  const n = houses.length;
+  const box = new THREE.BoxGeometry(1, 1, 1);
+
+  const walls = instanced(scene, box, hm.stucco, n);
+  const plinths = instanced(scene, box, hm.plinth, n);
+  const fascias = instanced(scene, box, hm.trim, n * 2);
+  const roofs = instanced(scene, hipRoof(), hm.roofTile, n);
+  const windows = instanced(scene, box, hm.windowMat, n * 14, false);
+  const garages = instanced(scene, box, hm.garageMat, n, false);
+  const entries = instanced(scene, box, hm.entryMat, n, false);
+  const canopies = instanced(scene, box, hm.bronze, n * 3);
+  const sconces = instanced(scene, box, hm.sconce, n, false);
+
   const o = new THREE.Object3D();
   const color = new THREE.Color();
-  let panes = 0;
-  houses.forEach((h, i) => {
-    o.rotation.set(0, h.angle, 0);
-    o.position.set(h.x, G + h.h / 2, h.z);
-    o.scale.set(h.w, h.h, h.d);
+  let wi = 0;
+  let fi = 0;
+  let ci = 0;
+
+  const placeRel = (h, lx, ly, lz, sx, sy, sz, rotExtra = 0) => {
+    const c = Math.cos(h.angle);
+    const s = Math.sin(h.angle);
+    o.position.set(h.x + lx * c + lz * s, G + ly, h.z - lx * s + lz * c);
+    o.rotation.set(0, h.angle + rotExtra, 0);
+    o.scale.set(sx, sy, sz);
     o.updateMatrix();
+  };
+
+  houses.forEach((h, i) => {
+    // 1. Textured stucco body + stone foundation plinth
+    placeRel(h, 0, h.h / 2, 0, h.w, h.h, h.d);
     walls.setMatrixAt(i, o.matrix);
     walls.setColorAt(i, color.setHex(h.wall));
-    o.position.y = G + h.h;
-    o.scale.set(h.w + 1.4, 1.5 + h.d * 0.09, h.d + 1.4);
-    o.updateMatrix();
+
+    placeRel(h, 0, 0.28, 0, h.w + 0.22, 0.56, h.d + 0.22);
+    plinths.setMatrixAt(i, o.matrix);
+
+    // 2. Crisp overhanging soffit fascia band & Spanish terracotta barrel-tile hip roof
+    placeRel(h, 0, h.h - 0.08, 0, h.w + 1.35, 0.22, h.d + 1.35);
+    fascias.setMatrixAt(fi++, o.matrix);
+
+    placeRel(h, 0, h.h + 0.02, 0, h.w + 1.48, 1.65 + h.d * 0.095, h.d + 1.48);
     roofs.setMatrixAt(i, o.matrix);
     roofs.setColorAt(i, color.setHex(h.roof));
-    for (let y = 1.55; y < h.h; y += 3) {
-      const out = (h.d / 2) * h.front;
-      o.position.set(h.x + Math.sin(h.angle) * out, G + y, h.z + Math.cos(h.angle) * out);
-      o.scale.set(h.w * 0.72, 1.25, 0.1);
-      o.updateMatrix();
-      glazing.setMatrixAt(panes++, o.matrix);
+
+    const fz = (h.d / 2 + 0.04) * h.front;
+    // 3. Modern wood-slatted garage door on one front bay + recessed entry door & portico canopy
+    const sideSign = (Math.abs(Math.round(h.x * 5 + h.z * 3)) % 2 ? 1 : -1);
+    const garageX = sideSign * Math.min(h.w * 0.26, 4.4);
+    const entryX = -sideSign * Math.min(h.w * 0.14, 2.2);
+    const gW = Math.min(4.8, h.w * 0.34);
+
+    placeRel(h, garageX, 1.28, fz, gW, 2.38, 0.14);
+    garages.setMatrixAt(i, o.matrix);
+
+    placeRel(h, entryX, 1.24, fz, 1.45, 2.32, 0.14);
+    entries.setMatrixAt(i, o.matrix);
+
+    // Sleek cantilevered architectural entry canopy + warm porch sconce
+    placeRel(h, entryX, 2.52, (h.d / 2 + 0.72) * h.front, 2.35, 0.14, 1.45);
+    canopies.setMatrixAt(ci++, o.matrix);
+    placeRel(h, entryX + 0.92 * -sideSign, 1.98, (h.d / 2 + 0.14) * h.front, 0.16, 0.34, 0.14);
+    sconces.setMatrixAt(i, o.matrix);
+
+    // 4. Distinct multi-pane front & side windows
+    // Ground-floor living window opposite the garage
+    const winX = -sideSign * Math.min(h.w * 0.34, 5.2);
+    if (Math.abs(winX - entryX) > 1.7) {
+      placeRel(h, winX, 1.65, fz, Math.min(2.8, h.w * 0.2), 1.42, 0.14);
+      windows.setMatrixAt(wi++, o.matrix);
+    }
+
+    // Two-story residences get a sleek second-floor balcony slab, bronze railing & 3 balanced upper windows
+    if (h.h > 5) {
+      placeRel(h, 0, 3.15, (h.d / 2 + 0.65) * h.front, h.w * 0.56, 0.18, 1.35);
+      fascias.setMatrixAt(fi++, o.matrix);
+      placeRel(h, 0, 4.05, (h.d / 2 + 1.26) * h.front, h.w * 0.56, 0.08, 0.08);
+      canopies.setMatrixAt(ci++, o.matrix);
+      for (const ux of [-h.w * 0.32, 0, h.w * 0.32]) {
+        placeRel(h, ux, 4.55, fz, Math.min(2.6, h.w * 0.21), 1.55, 0.14);
+        windows.setMatrixAt(wi++, o.matrix);
+      }
+    }
+
+    // Side & rear elevation windows so houses look finished from every angle
+    for (const sx of [-1, 1]) {
+      const wx = sx * (h.w / 2 + 0.04);
+      placeRel(h, wx, 1.68, 0, Math.min(2.2, h.d * 0.26), 1.32, 0.14, Math.PI / 2);
+      windows.setMatrixAt(wi++, o.matrix);
+      if (h.h > 5) {
+        placeRel(h, wx, 4.55, 0, Math.min(2.2, h.d * 0.26), 1.32, 0.14, Math.PI / 2);
+        windows.setMatrixAt(wi++, o.matrix);
+      }
+    }
+    const bz = -(h.d / 2 + 0.04) * h.front;
+    for (const bx of [-h.w * 0.24, h.w * 0.24]) {
+      placeRel(h, bx, 1.68, bz, Math.min(2.6, h.w * 0.22), 1.38, 0.14);
+      windows.setMatrixAt(wi++, o.matrix);
+      if (h.h > 5) {
+        placeRel(h, bx, 4.55, bz, Math.min(2.6, h.w * 0.22), 1.48, 0.14);
+        windows.setMatrixAt(wi++, o.matrix);
+      }
     }
   });
-  glazing.count = panes;
+
+  windows.count = wi;
+  fascias.count = fi;
+  canopies.count = ci;
 }
 
 // ---- Trees -------------------------------------------------------------------------------
@@ -422,8 +653,9 @@ export function buildWorld(scene) {
   buildLotEdges(scene);
   buildHouses(scene);
   const trees = buildTrees(scene);
+  const christmas = buildChristmasVillage(scene);
   buildCoast(scene);
-  return { houses: houses.length, trees, roads: ROADS.length };
+  return { houses: houses.length, trees, roads: ROADS.length, christmas };
 }
 
 export const attribution = map.attribution;

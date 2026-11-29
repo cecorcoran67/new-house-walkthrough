@@ -64,7 +64,8 @@ export class Car {
   }
 
   reset() {
-    Object.assign(this, this.home, { speed: 0, steer: 0, load: 0, paved: true, bump: 0 }); // the last three feed sound.js
+    Object.assign(this, this.home, { speed: 0, steer: 0, load: 0, paved: true, bump: 0, speedoKmh: 0 }); // the last three feed sound.js
+    if (this.group.userData.speedoNeedle) this.group.userData.speedoNeedle.rotation.set(0, 0.7 * Math.PI, 0);
     this.lights(false, false);
     this.place();
   }
@@ -187,6 +188,12 @@ export class Car {
       const target = Math.max(-0.32, Math.min(0.32, -this.steer * v * 0.065));
       leaner.rotation.x += (target - leaner.rotation.x) * Math.min(1, dt * 8);
     }
+    const needle = this.group.userData.speedoNeedle;
+    if (needle) {
+      const targetKmh = Math.min(62, Math.abs(v) * 3.6);
+      this.speedoKmh = (this.speedoKmh ?? 0) + (targetKmh - (this.speedoKmh ?? 0)) * Math.min(1, dt * 10);
+      needle.rotation.set(0, (0.7 - (this.speedoKmh / 60) * 1.4) * Math.PI, 0);
+    }
   }
 }
 
@@ -258,6 +265,10 @@ export class Garage {
     this.car.cockpit(false);
     if (this.car.group.userData.lean) this.car.group.userData.lean.rotation.x = 0;
     if (this.car.group.userData.stand) this.car.group.userData.stand.rotation.z = 0;
+    if (this.car.group.userData.speedoNeedle) {
+      this.car.speedoKmh = 0;
+      this.car.group.userData.speedoNeedle.rotation.set(0, 0.7 * Math.PI, 0);
+    }
     this.car = null;
   }
 
