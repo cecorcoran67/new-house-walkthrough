@@ -9,6 +9,7 @@ import { initTouch } from './touch.js';
 import { buildWorld, streetAt, LOT, attribution } from './world.js';
 import { pointInPolygon } from './obstacles.js';
 import { Garage } from './drive.js';
+import { headlamp } from './cars.js';
 import { updateVehicleMirrors } from './moped.js';
 import { Traffic } from './traffic.js';
 import { Parked } from './parked.js';
@@ -99,12 +100,97 @@ function makeSky() {
   return t;
 }
 
+const moonDir = new THREE.Vector3(-0.48, 0.44, 0.76).normalize();
+
+function makeNightSky() {
+  const W = 2048;
+  const Hh = 1024;
+  const c = document.createElement('canvas');
+  c.width = W;
+  c.height = Hh;
+  const ctx = c.getContext('2d');
+  const g = ctx.createLinearGradient(0, 0, 0, Hh);
+  g.addColorStop(0, '#030712');
+  g.addColorStop(0.28, '#081228');
+  g.addColorStop(0.45, '#112240');
+  g.addColorStop(0.5, '#1a2d4c');
+  g.addColorStop(0.53, '#0b1220');
+  g.addColorStop(1, '#060a12');
+  ctx.fillStyle = g;
+  ctx.fillRect(0, 0, W, Hh);
+
+  // Crisp twinkling starfield across the upper dome
+  let seed = 7731;
+  const rnd = () => ((seed = (seed * 16807) % 2147483647) - 1) / 2147483646;
+  for (let i = 0; i < 950; i++) {
+    const sx = rnd() * W;
+    const sy = rnd() * Hh * 0.47;
+    const bright = 0.35 + rnd() * 0.65;
+    const r = rnd() < 0.08 ? 1.8 : rnd() < 0.3 ? 1.2 : 0.75;
+    const tint = rnd();
+    ctx.fillStyle = tint < 0.2
+      ? `rgba(195,220,255,${bright})`
+      : tint < 0.35
+        ? `rgba(255,240,210,${bright})`
+        : `rgba(255,255,255,${bright})`;
+    ctx.beginPath();
+    ctx.arc(sx, sy, r, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  // Glowing full moon + soft silver-blue atmospheric halo
+  const mu = Math.atan2(moonDir.z, moonDir.x) / (Math.PI * 2) + 0.5;
+  const mv = Math.asin(moonDir.y) / Math.PI + 0.5;
+  const mx = mu * W;
+  const my = (1 - mv) * Hh;
+  for (const off of [-W, 0, W]) {
+    const halo = ctx.createRadialGradient(mx + off, my, 12, mx + off, my, 210);
+    halo.addColorStop(0, 'rgba(242,248,255,0.95)');
+    halo.addColorStop(0.09, 'rgba(215,232,255,0.62)');
+    halo.addColorStop(0.32, 'rgba(130,170,225,0.18)');
+    halo.addColorStop(1, 'rgba(70,110,180,0)');
+    ctx.fillStyle = halo;
+    ctx.fillRect(0, 0, W, Hh * 0.5);
+    ctx.fillStyle = '#f6f9ff';
+    ctx.beginPath();
+    ctx.arc(mx + off, my, 15, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  // Subtle moonlit midnight cloud wisps
+  for (let i = 0; i < 16; i++) {
+    const cx = rnd() * W;
+    const cy = Hh * (0.14 + rnd() * 0.3);
+    const puffs = 5 + Math.floor(rnd() * 6);
+    for (let j = 0; j < puffs; j++) {
+      const px = cx + (rnd() - 0.5) * 260;
+      const py = cy + (rnd() - 0.5) * 28;
+      const r = 28 + rnd() * 48;
+      for (const off of [-W, 0, W]) {
+        const pg = ctx.createRadialGradient(px + off, py, 0, px + off, py, r);
+        pg.addColorStop(0, 'rgba(145,175,220,0.12)');
+        pg.addColorStop(1, 'rgba(80,110,160,0)');
+        ctx.fillStyle = pg;
+        ctx.fillRect(px + off - r, py - r, r * 2, r * 2);
+      }
+    }
+  }
+
+  const t = new THREE.CanvasTexture(c);
+  t.mapping = THREE.EquirectangularReflectionMapping;
+  t.colorSpace = THREE.SRGBColorSpace;
+  return t;
+}
+
 const skyTex = makeSky();
 scene.background = skyTex;
 scene.backgroundIntensity = 0.85;
 // Image-based lighting from the same sky gives soft fill and glass/paint reflections
 const pmrem = new THREE.PMREMGenerator(renderer);
-scene.environment = pmrem.fromEquirectangular(skyTex).texture;
+const dayEnvTex = pmrem.fromEquirectangular(skyTex).texture;
+let nightSkyTex = null;
+let nightEnvTex = null;
+scene.environment = dayEnvTex;
 scene.environmentIntensity = 0.7;
 
 const sun = new THREE.DirectionalLight(0xffcf9c, 2.9);
@@ -115,24 +201,31 @@ sun.shadow.bias = -0.0004;
 sun.shadow.normalBias = 0.04;
 scene.add(sun, sun.target);
 
+// Dynamic vehicle headlight beam active when driving at night
+const headlightBeam = new THREE.SpotLight(0xfff6e0, 95, 52, Math.PI / 4.2, 0.65, 1.35);
+headlightBeam.visible = false;
+scene.add(headlightBeam, headlightBeam.target);
+
 // Nothing that casts a shadow moves, so the shadow map is only re-rendered when its patch of
 // ground changes: a tight, sharp patch over the lot at home, and a wider one that follows you
 // in 24 m steps out on the estate.
+let isNight = false;
 const shadowPatch = { x: NaN, z: NaN, half: 0 };
-function focusShadows(pos) {
+function focusShadows(pos, force = false) {
   const away = Math.max(Math.abs(pos.x), Math.abs(pos.z)) > (shadowPatch.half === 34 ? 38 : 30);
   const half = away ? 70 : 34;
   const x = away ? Math.round(pos.x / 24) * 24 : 0;
   const z = away ? Math.round(pos.z / 24) * 24 : 0;
-  if (x === shadowPatch.x && z === shadowPatch.z && half === shadowPatch.half) return;
+  if (!force && x === shadowPatch.x && z === shadowPatch.z && half === shadowPatch.half) return;
   Object.assign(shadowPatch, { x, z, half });
   sun.target.position.set(x, 0, z);
-  sun.position.copy(sunDir).multiplyScalar(90).add(sun.target.position);
+  sun.position.copy(isNight ? moonDir : sunDir).multiplyScalar(90).add(sun.target.position);
   Object.assign(sun.shadow.camera, { left: -half, right: half, top: half, bottom: -half });
   sun.shadow.camera.updateProjectionMatrix();
   renderer.shadowMap.needsUpdate = true;
 }
-scene.add(new THREE.HemisphereLight(0xcfdcff, 0x8c7b66, 0.5));
+const hemi = new THREE.HemisphereLight(0xcfdcff, 0x8c7b66, 0.5);
+scene.add(hemi);
 
 // Warm interior fill lights (no shadows, to stay fast)
 const lamps = [
@@ -143,10 +236,13 @@ const lamps = [
   [-1.3, 2.15, -4.8, 6, 8], [-1.6, 2.05, -0.1, 6.5, 7.5], [4.45, 1.85, -6.0, 5.5, 5.5], [5.2, 1.9, -9.05, 4.0, 4.5],
   [4.9, 1.48, -2.95, 4.5, 4.2], [-3.05, 0.42, -4.6, 2.8, 4.0],
 ];
+const houseLights = [];
 for (const [x, y, z, intensity, dist] of lamps) {
   const l = new THREE.PointLight(0xffd3a3, intensity, dist, 1.6);
   l.position.set(x, y, z);
+  l.userData.baseIntensity = intensity;
   scene.add(l);
+  houseLights.push(l);
 }
 
 // ---- World -----------------------------------------------------------------
@@ -258,6 +354,71 @@ function toggleSound() {
 }
 soundBtn.addEventListener('click', toggleSound);
 document.addEventListener('keydown', (e) => e.code === 'KeyM' && !e.repeat && toggleSound());
+
+// Day / Night atmosphere toggle (N key or HUD button)
+const nightBtn = document.getElementById('night-btn');
+const nightCardBtn = document.getElementById('night-card');
+function setNight(on, toast = false) {
+  isNight = !!on;
+  if (isNight && !nightSkyTex) {
+    nightSkyTex = makeNightSky();
+    nightEnvTex = pmrem.fromEquirectangular(nightSkyTex).texture;
+  }
+  scene.background = isNight ? nightSkyTex : skyTex;
+  scene.backgroundIntensity = isNight ? 1.0 : 0.85;
+  scene.environment = isNight ? nightEnvTex : dayEnvTex;
+  scene.environmentIntensity = isNight ? 0.36 : 0.7;
+  scene.fog.color.setHex(isNight ? 0x0b1426 : 0xe9cfae);
+  renderer.toneMappingExposure = isNight ? 0.96 : 0.8;
+
+  sun.color.setHex(isNight ? 0x8fb4ff : 0xffcf9c);
+  sun.intensity = isNight ? 0.52 : 2.9;
+  hemi.color.setHex(isNight ? 0x2c4575 : 0xcfdcff);
+  hemi.groundColor.setHex(isNight ? 0x151c29 : 0x8c7b66);
+  hemi.intensity = isNight ? 0.44 : 0.5;
+
+  for (const l of houseLights) l.intensity = l.userData.baseIntensity * (isNight ? 1.48 : 1);
+  headlamp.emissiveIntensity = isNight ? 2.8 : 0.7;
+  world.setNight(isNight);
+  focusShadows(player.pos, true);
+
+  nightBtn.firstElementChild.textContent = isNight ? 'Day' : 'Night';
+  nightBtn.setAttribute('aria-pressed', String(isNight));
+  nightCardBtn.textContent = isNight ? 'Day mode' : 'Night mode';
+  nightCardBtn.setAttribute('aria-pressed', String(isNight));
+  if (toast) announce(isNight ? 'Night mode' : 'Day mode');
+}
+nightBtn.addEventListener('click', (e) => { e.stopPropagation(); setNight(!isNight, true); });
+nightCardBtn.addEventListener('click', () => setNight(!isNight));
+document.addEventListener('keydown', (e) => e.code === 'KeyN' && !e.repeat && setNight(!isNight, true));
+
+// Playful melting windshield snow-splat when a snowman nails your car in first-person cockpit view
+const splatsEl = document.getElementById('splats');
+function spawnWindshieldSplat() {
+  if (!splatsEl) return;
+  const el = document.createElement('div');
+  el.className = 'snow-splat';
+  const size = 90 + Math.random() * 70;
+  const left = 18 + Math.random() * 64;
+  const top = 16 + Math.random() * 44;
+  el.style.width = `${size}px`;
+  el.style.height = `${size * (0.85 + Math.random() * 0.25)}px`;
+  el.style.left = `${left}%`;
+  el.style.top = `${top}%`;
+  splatsEl.append(el);
+  requestAnimationFrame(() => {
+    el.style.transform = 'translate(-50%, -50%) scale(1)';
+  });
+  setTimeout(() => {
+    el.style.opacity = '0';
+    el.style.top = `${top + 10}%`;
+  }, 450);
+  setTimeout(() => el.remove(), 2200);
+}
+function handleSnowHit({ cockpit }) {
+  sound.snowSplat();
+  if (cockpit) spawnWindshieldSplat();
+}
 
 const radioHud = document.getElementById('radio');
 let radioHide = 0;
@@ -475,7 +636,20 @@ function frame() {
     else player.update(dt);
   }
   updateDoors(player.pos, dt);
-  world.christmas.update(dt, player.pos);
+  world.christmas.update(dt, player.pos, garage, handleSnowHit);
+  // Keep live vehicle headlight SpotLight mounted on the driven vehicle's nose at night
+  if (isNight && garage.car) {
+    const car = garage.car;
+    const cos = Math.cos(car.heading);
+    const sin = Math.sin(car.heading);
+    const nose = car.spec.L * 0.46;
+    headlightBeam.visible = true;
+    headlightBeam.position.set(car.x + cos * nose, H.grade + 0.92, car.z - sin * nose);
+    headlightBeam.target.position.set(car.x + cos * (nose + 18), H.grade + 0.15, car.z - sin * (nose + 18));
+    headlightBeam.target.updateMatrixWorld();
+  } else {
+    headlightBeam.visible = false;
+  }
   focusShadows(player.pos);
   const flying = !!heli.craft;
   scene.fog.near = flying ? 220 : 90;
@@ -519,7 +693,7 @@ function frame() {
 renderer.setAnimationLoop(frame);
 
 // Exposed for debugging / automated checks from the console.
-window.__house = { scene, camera, renderer, player, garage, traffic, parked, heli, sound, world, life, colliders, doors, THREE };
+window.__house = { scene, camera, renderer, player, garage, traffic, parked, heli, sound, world, life, colliders, doors, THREE, setNight };
 // Debug camera: __house.cam(x, y, z, lookX, lookY, lookZ) parks a free camera; __house.walk() resumes walking.
 const walkUpdate = player.update.bind(player);
 window.__house.cam = (x, y, z, tx, ty, tz) => {

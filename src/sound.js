@@ -553,6 +553,37 @@ export class Sound {
     out.gain.setTargetAtTime(0, t + 0.4, 0.05);
   }
 
+  /** Playful snowy thwump + crunch when a Christmas Village snowman hits your car with a snowball. */
+  snowSplat() {
+    if (!this.ctx) return;
+    const t = this.ctx.currentTime;
+    // Soft low-mid body thump on car roof/windshield
+    const thump = this.ctx.createOscillator();
+    const thumpOut = gain(this.ctx, 0.24, this.master);
+    thump.type = 'sine';
+    thump.frequency.setValueAtTime(145 + Math.random() * 25, t);
+    thump.frequency.exponentialRampToValueAtTime(48, t + 0.11);
+    thump.connect(thumpOut);
+    thumpOut.gain.exponentialRampToValueAtTime(0.001, t + 0.13);
+    thump.start(t);
+    thump.stop(t + 0.15);
+
+    // Crisp snowy crunch burst
+    if (this.noiseBuf) {
+      const src = this.ctx.createBufferSource();
+      src.buffer = this.noiseBuf;
+      const bp = this.ctx.createBiquadFilter();
+      bp.type = 'bandpass';
+      bp.frequency.setValueAtTime(1750 + Math.random() * 450, t);
+      bp.Q.value = 1.1;
+      const out = gain(this.ctx, 0.26, this.master);
+      src.connect(bp);
+      bp.connect(out);
+      out.gain.exponentialRampToValueAtTime(0.001, t + 0.14);
+      src.start(t, Math.random() * 0.4, 0.16);
+    }
+  }
+
   setChristmasZone(inVillage) {
     const next = !!inVillage;
     if (next === this.inChristmas) return '';

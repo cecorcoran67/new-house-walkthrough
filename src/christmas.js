@@ -529,37 +529,73 @@ function addLantern(batch, mats, x, z) {
   batch.add(placed(new THREE.BoxGeometry(0.14, 0.14, 0.14), x, G + 2.6, z), mats.red);
 }
 
-function addSnowman(batch, mats, x, z, ry = 0, scale = 1) {
+function createSnowman(parent, mats, x, z, ry = 0, scale = 1, idx = 0) {
   const s = scale;
-  const rot = (lx, lz) => [x + lx * Math.cos(ry) + lz * Math.sin(ry), z - lx * Math.sin(ry) + lz * Math.cos(ry)];
-  // 3 stacked snowballs
-  batch.add(placed(new THREE.SphereGeometry(0.68 * s, 12, 10), x, G + 0.56 * s, z), mats.snow);
-  batch.add(placed(new THREE.SphereGeometry(0.5 * s, 12, 10), x, G + 1.44 * s, z), mats.snow);
-  batch.add(placed(new THREE.SphereGeometry(0.35 * s, 12, 10), x, G + 2.12 * s, z), mats.snow);
+  const root = new THREE.Group();
+  root.position.set(x, G, z);
+  root.rotation.y = ry;
+  parent.add(root);
+
+  const mk = (geo, mat, px, py, pz, rx = 0, ry2 = 0, rz = 0) => {
+    const m = new THREE.Mesh(geo, mat);
+    m.position.set(px, py, pz);
+    if (rx) m.rotation.x = rx;
+    if (ry2) m.rotation.y = ry2;
+    if (rz) m.rotation.z = rz;
+    m.castShadow = m.receiveShadow = true;
+    return m;
+  };
+
+  // Lower base snowball stays planted on the ground
+  root.add(mk(new THREE.SphereGeometry(0.68 * s, 12, 10), mats.snow, 0, 0.56 * s, 0));
+
+  // Upper torso & head group rotates smoothly to track cars driving by!
+  const torso = new THREE.Group();
+  root.add(torso);
+  torso.add(mk(new THREE.SphereGeometry(0.5 * s, 12, 10), mats.snow, 0, 1.44 * s, 0));
+  torso.add(mk(new THREE.SphereGeometry(0.35 * s, 12, 10), mats.snow, 0, 2.12 * s, 0));
   // Scarf
-  batch.add(placed(new THREE.TorusGeometry(0.35 * s, 0.09 * s, 7, 14), x, G + 1.84 * s, z, 0, Math.PI / 2), mats.redVelvet);
-  const [sx, sz] = rot(0.26 * s, 0.26 * s);
-  batch.add(placed(new THREE.BoxGeometry(0.14 * s, 0.46 * s, 0.08 * s), sx, G + 1.6 * s, sz, ry), mats.redVelvet);
+  torso.add(mk(new THREE.TorusGeometry(0.35 * s, 0.09 * s, 7, 14), mats.redVelvet, 0, 1.84 * s, 0, Math.PI / 2));
+  torso.add(mk(new THREE.BoxGeometry(0.14 * s, 0.46 * s, 0.08 * s), mats.redVelvet, 0.26 * s, 1.6 * s, 0.26 * s));
   // Top hat
-  batch.add(placed(new THREE.CylinderGeometry(0.42 * s, 0.42 * s, 0.06 * s, 12), x, G + 2.42 * s, z), mats.coal);
-  batch.add(placed(new THREE.CylinderGeometry(0.27 * s, 0.25 * s, 0.46 * s, 12), x, G + 2.66 * s, z), mats.coal);
-  batch.add(placed(new THREE.CylinderGeometry(0.275 * s, 0.275 * s, 0.09 * s, 12), x, G + 2.49 * s, z), mats.red);
-  // Carrot nose & coal eyes/buttons (front is +z in local coords)
-  const [nx, nz] = rot(0, 0.44 * s);
-  batch.add(placed(new THREE.ConeGeometry(0.06 * s, 0.34 * s, 7), nx, G + 2.12 * s, nz, ry, Math.PI / 2), mats.carrot);
+  torso.add(mk(new THREE.CylinderGeometry(0.42 * s, 0.42 * s, 0.06 * s, 12), mats.coal, 0, 2.42 * s, 0));
+  torso.add(mk(new THREE.CylinderGeometry(0.27 * s, 0.25 * s, 0.46 * s, 12), mats.coal, 0, 2.66 * s, 0));
+  torso.add(mk(new THREE.CylinderGeometry(0.275 * s, 0.275 * s, 0.09 * s, 12), mats.red, 0, 2.49 * s, 0));
+  // Carrot nose & coal eyes/buttons (front is +z)
+  torso.add(mk(new THREE.ConeGeometry(0.06 * s, 0.34 * s, 7), mats.carrot, 0, 2.12 * s, 0.44 * s, Math.PI / 2));
   for (const ex of [-0.12 * s, 0.12 * s]) {
-    const [bx, bz] = rot(ex, 0.31 * s);
-    batch.add(placed(new THREE.SphereGeometry(0.042 * s, 6, 6), bx, G + 2.2 * s, bz), mats.coal);
+    torso.add(mk(new THREE.SphereGeometry(0.042 * s, 6, 6), mats.coal, ex, 2.2 * s, 0.31 * s));
   }
   for (const by of [1.28 * s, 1.5 * s, 1.68 * s]) {
-    const [bx, bz] = rot(0, 0.48 * s);
-    batch.add(placed(new THREE.SphereGeometry(0.045 * s, 6, 6), bx, G + by, bz), mats.coal);
+    torso.add(mk(new THREE.SphereGeometry(0.045 * s, 6, 6), mats.coal, 0, by, 0.48 * s));
   }
-  // Stick arms
-  for (const side of [-1, 1]) {
-    const [ax, az] = rot(side * 0.62 * s, 0);
-    batch.add(placed(new THREE.CylinderGeometry(0.03 * s, 0.035 * s, 0.85 * s, 6), ax, G + 1.62 * s, az, ry, 0, -side * 1.05), mats.woodDark);
-  }
+  // Left stick arm (static cheerful wave)
+  torso.add(mk(new THREE.CylinderGeometry(0.03 * s, 0.035 * s, 0.85 * s, 6), mats.woodDark, -0.62 * s, 1.62 * s, 0, 0, 0, 1.05));
+
+  // Right throwing stick-arm pivot + visible snowball held in hand during wind-up!
+  const throwArm = new THREE.Group();
+  throwArm.position.set(0.44 * s, 1.62 * s, 0.04 * s);
+  torso.add(throwArm);
+  const stick = mk(new THREE.CylinderGeometry(0.03 * s, 0.035 * s, 0.85 * s, 6), mats.woodDark, 0.32 * s, 0.18 * s, 0.12 * s, 0.25, 0, -1.0);
+  throwArm.add(stick);
+  const heldBall = mk(new THREE.SphereGeometry(0.15 * s, 8, 7), mats.snow, 0.68 * s, 0.42 * s, 0.24 * s);
+  heldBall.visible = false;
+  throwArm.add(heldBall);
+
+  return {
+    root,
+    torso,
+    throwArm,
+    heldBall,
+    x,
+    z,
+    s,
+    baseYaw: ry,
+    cooldown: 0.55 + (idx % 5) * 0.35,
+    windup: 0, // >0 while winding up before release
+    follow: 0, // >0 while following through after throw
+    aimPos: new THREE.Vector3(),
+  };
 }
 
 function addGiftBox(batch, mats, x, z, w, h, d, ry, boxMat, ribbonMat) {
@@ -1122,18 +1158,20 @@ export function buildChristmasVillage(scene) {
   addSantaSleigh(batch, mats, 35.5, 194.5, -0.18);
   addFestiveGazebo(batch, mats, 38, 255.5);
 
-  // 7. Smiling Snowmen scattered around the lawns
-  const snowmen = [
+  // 7. Mischievous Animated Snowmen scattered along the drive-through lawns (throw snowballs at cars!)
+  const snowmanSpecs = [
     [-12.5, 217, 0.35, 1.05],
+    [-12.5, 231, Math.PI - 0.35, 1.0],
     [13.5, 217.5, -0.45, 0.95],
     [13.5, 230.5, Math.PI + 0.4, 1.0],
+    [26, 206.5, 0.6, 0.95],
+    [50, 241.5, Math.PI + 0.6, 0.98],
     [62.5, 217.5, 0.45, 1.0],
     [62.5, 230.5, Math.PI - 0.4, 0.95],
     [88.5, 231, Math.PI + 0.3, 1.1],
-    [45.5, 195.5, 0.1, 0.9],
-    [30.5, 254.5, Math.PI - 0.25, 0.95],
+    [45.5, 196.5, 0.1, 0.92],
   ];
-  for (const [sx, sz, sry, sc] of snowmen) addSnowman(batch, mats, sx, sz, sry, sc);
+  const snowmen = snowmanSpecs.map(([sx, sz, sry, sc], i) => createSnowman(root, mats, sx, sz, sry, sc, i));
 
   // 8. Ring of Snow-Dusted Pine Trees framing the outer park perimeter (zero road overlap!)
   const isClearForTree = (tx, tz) => {
@@ -1160,17 +1198,22 @@ export function buildChristmasVillage(scene) {
 
   batch.flush(root);
 
-  // 9. Warm Festive Point Lights (enabled dynamically only when player is near the village)
-  const lights = [
-    [VILLAGE.cx, G + 8.5, VILLAGE.cz, 0xffd180, 95, 42],
-    [VILLAGE.westGate.x, G + 5.2, VILLAGE.cz, 0xffcb78, 36, 22],
-    [VILLAGE.eastGate.x, G + 5.2, VILLAGE.cz, 0xffcb78, 36, 22],
-    [38, G + 4.8, 195, 0xffd796, 30, 22],
-    [38, G + 4.8, 255, 0xffd796, 30, 22],
-  ].map(([lx, ly, lz, hex, intensity, dist]) => {
-    const l = new THREE.PointLight(hex, intensity, dist, 1.5);
+  // 9. Warm Festive Point Lights (enabled dynamically when near the village, boosted at night)
+  const lightSpecs = [
+    [VILLAGE.cx, G + 8.5, VILLAGE.cz, 0xffd180, 95, 44],
+    [VILLAGE.westGate.x, G + 5.2, VILLAGE.cz, 0xffcb78, 40, 26],
+    [VILLAGE.eastGate.x, G + 5.2, VILLAGE.cz, 0xffcb78, 40, 26],
+    [1, G + 5.2, VILLAGE.cz, 0xffd185, 36, 26],
+    [75, G + 5.2, VILLAGE.cz, 0xffd185, 36, 26],
+    [38, G + 4.8, 195, 0xffd796, 34, 24],
+    [38, G + 4.8, 255, 0xffd796, 34, 24],
+  ];
+  const lights = lightSpecs.map(([lx, ly, lz, hex, intensity, dist]) => {
+    const l = new THREE.PointLight(hex, intensity, dist, 1.45);
     l.position.set(lx, ly, lz);
     l.visible = false;
+    l.userData.baseIntensity = intensity;
+    l.userData.baseDist = dist;
     root.add(l);
     return l;
   });
@@ -1178,8 +1221,109 @@ export function buildChristmasVillage(scene) {
   // 10. Falling Snow Particles
   const snow = buildSnowfall(root);
 
+  // 11. Snowball Fight Engine (active when driving a car inside the Christmas Village!)
+  const ballGeo = new THREE.SphereGeometry(0.16, 9, 8);
+  const puffGeo = new THREE.SphereGeometry(0.11, 6, 5);
+  const splatGeo = new THREE.SphereGeometry(0.24, 9, 7);
+  const ballMat = new THREE.MeshStandardMaterial({
+    color: 0xffffff, emissive: new THREE.Color(0xcfdff2), emissiveIntensity: 0.25, roughness: 0.78,
+  });
+  const snowballs = [];
+  const puffs = [];
+  const carSplats = [];
+  const _handPos = new THREE.Vector3();
+  const _hitLocal = new THREE.Vector3();
+  const GRAV = 11.5;
+
+  function spawnBurst(x, y, z) {
+    for (let i = 0; i < 10; i++) {
+      if (puffs.length >= 90) {
+        const old = puffs.shift();
+        root.remove(old.mesh);
+      }
+      const mesh = new THREE.Mesh(puffGeo, ballMat);
+      mesh.position.set(x, y, z);
+      root.add(mesh);
+      const ang = (i / 10) * Math.PI * 2 + Math.random() * 0.5;
+      const spd = 1.8 + Math.random() * 3.2;
+      puffs.push({
+        mesh,
+        vx: Math.cos(ang) * spd,
+        vy: 1.2 + Math.random() * 2.8,
+        vz: Math.sin(ang) * spd,
+        life: 0.42 + Math.random() * 0.16,
+        maxLife: 0.55,
+      });
+    }
+  }
+
+  function attachCarSplat(car, wx, wy, wz) {
+    if (carSplats.length >= 16) {
+      const old = carSplats.shift();
+      old.mesh.parent?.remove(old.mesh);
+    }
+    const mesh = new THREE.Mesh(splatGeo, ballMat);
+    // Flatten slightly into a realistic splattered snowball patch stuck on the car body
+    mesh.scale.set(1.25, 0.36, 1.25);
+    car.group.updateMatrixWorld();
+    _hitLocal.set(wx, wy, wz);
+    car.group.worldToLocal(_hitLocal);
+    // Clamp cleanly onto the outer roof / hood / fender envelope of the car
+    const { L, W, Ht } = car.spec;
+    _hitLocal.x = THREE.MathUtils.clamp(_hitLocal.x, -L * 0.44, L * 0.44);
+    _hitLocal.y = THREE.MathUtils.clamp(_hitLocal.y, 0.45, Ht + 0.04);
+    _hitLocal.z = THREE.MathUtils.clamp(_hitLocal.z, -W * 0.46, W * 0.46);
+    mesh.position.copy(_hitLocal);
+    car.group.add(mesh);
+    carSplats.push({ mesh, life: 2.8, maxLife: 2.8 });
+  }
+
+  function launchSnowball(sm, car) {
+    sm.heldBall.getWorldPosition(_handPos);
+    const sx = _handPos.x;
+    const sy = _handPos.y;
+    const sz = _handPos.z;
+    const dist = Math.hypot(car.x - sx, car.z - sz);
+    const flightT = THREE.MathUtils.clamp(dist / 17.5, 0.28, 1.25);
+    // Lead the car's velocity slightly so snowballs land right on moving cars too!
+    const cvx = Math.cos(car.heading) * car.speed;
+    const cvz = -Math.sin(car.heading) * car.speed;
+    const tx = car.x + cvx * flightT * 0.85 + (Math.random() - 0.5) * 0.7;
+    const ty = G + Math.min(car.spec.Ht * 0.78, 1.35) + (Math.random() - 0.5) * 0.25;
+    const tz = car.z + cvz * flightT * 0.85 + (Math.random() - 0.5) * 0.7;
+
+    const mesh = new THREE.Mesh(ballGeo, ballMat);
+    mesh.position.set(sx, sy, sz);
+    mesh.castShadow = true;
+    root.add(mesh);
+    snowballs.push({
+      mesh,
+      x: sx,
+      y: sy,
+      z: sz,
+      vx: (tx - sx) / flightT,
+      vy: (ty - sy + 0.5 * GRAV * flightT * flightT) / flightT,
+      vz: (tz - sz) / flightT,
+      life: 2.4,
+    });
+  }
+
+  let nightMode = false;
+  function setNight(on) {
+    nightMode = !!on;
+    const mult = nightMode ? 2.35 : 1;
+    const distMult = nightMode ? 1.45 : 1;
+    for (const l of lights) {
+      l.intensity = l.userData.baseIntensity * mult;
+      l.distance = l.userData.baseDist * distMult;
+    }
+    for (const wm of mats.shopWindows) wm.emissiveIntensity = nightMode ? 1.55 : 0.9;
+    mats.winGlow.emissiveIntensity = nightMode ? 2.1 : 1.35;
+    mats.starGold.emissiveIntensity = nightMode ? 3.2 : 2.2;
+  }
+
   let phase = 0;
-  function update(dt, playerPos) {
+  function update(dt, playerPos, garage, onSnowHit) {
     const dist = Math.hypot(playerPos.x - VILLAGE.cx, playerPos.z - VILLAGE.cz);
     const active = dist < 135;
     for (const l of lights) l.visible = active;
@@ -1189,11 +1333,12 @@ export function buildChristmasVillage(scene) {
     phase += dt;
     // Spin golden tree star gently
     starGroup.rotation.y = phase * 0.55;
-    // Softly twinkle the 4 festive bulb colors out of phase
-    mats.twinkle[0].emissiveIntensity = 1.65 + 0.55 * Math.sin(phase * 2.6);
-    mats.twinkle[1].emissiveIntensity = 1.6 + 0.65 * Math.sin(phase * 3.1 + 1.5);
-    mats.twinkle[2].emissiveIntensity = 1.5 + 0.6 * Math.sin(phase * 2.8 + 3.1);
-    mats.twinkle[3].emissiveIntensity = 1.5 + 0.6 * Math.sin(phase * 3.4 + 4.7);
+    // Softly twinkle the 4 festive bulb colors out of phase (extra vivid at night!)
+    const nBoost = nightMode ? 1.45 : 1;
+    mats.twinkle[0].emissiveIntensity = (1.65 + 0.55 * Math.sin(phase * 2.6)) * nBoost;
+    mats.twinkle[1].emissiveIntensity = (1.6 + 0.65 * Math.sin(phase * 3.1 + 1.5)) * nBoost;
+    mats.twinkle[2].emissiveIntensity = (1.5 + 0.6 * Math.sin(phase * 2.8 + 3.1)) * nBoost;
+    mats.twinkle[3].emissiveIntensity = (1.5 + 0.6 * Math.sin(phase * 3.4 + 4.7)) * nBoost;
 
     // Drift falling snow softly around the village
     const pos = snow.positions;
@@ -1209,7 +1354,121 @@ export function buildChristmasVillage(scene) {
       }
     }
     snow.points.geometry.attributes.position.needsUpdate = true;
+
+    // ---- Snowmen tracking & snowball throws whenever driving a car through the village ----
+    const car = garage?.car;
+    const carInVillage = !!(car && inChristmasVillage(car.x, car.z));
+    for (const sm of snowmen) {
+      const dx = carInVillage ? car.x - sm.x : 0;
+      const dz = carInVillage ? car.z - sm.z : 0;
+      const dCar = carInVillage ? Math.hypot(dx, dz) : 999;
+
+      // Turn snowman upper torso smoothly toward passing car, or relax back to base pose
+      const wantYaw = dCar < 36 ? Math.atan2(dx, dz) - sm.baseYaw : 0;
+      let diff = ((wantYaw - sm.torso.rotation.y + Math.PI) % (Math.PI * 2) + Math.PI * 2) % (Math.PI * 2) - Math.PI;
+      sm.torso.rotation.y += diff * Math.min(1, dt * 6);
+
+      if (sm.windup > 0) {
+        sm.windup -= dt;
+        const p = 1 - Math.max(0, sm.windup) / 0.36;
+        sm.throwArm.rotation.x = -p * 1.15; // cock throwing arm back
+        sm.heldBall.visible = true;
+        if (sm.windup <= 0) {
+          sm.heldBall.visible = false;
+          sm.follow = 0.26;
+          if (carInVillage && dCar < 38) launchSnowball(sm, car);
+        }
+      } else if (sm.follow > 0) {
+        sm.follow -= dt;
+        const p = Math.max(0, sm.follow) / 0.26;
+        sm.throwArm.rotation.x = 1.05 * p; // whip arm forward on release
+      } else {
+        sm.throwArm.rotation.x *= Math.max(0, 1 - dt * 8);
+        sm.heldBall.visible = false;
+        if (carInVillage && dCar > 4 && dCar < 34) {
+          sm.cooldown -= dt;
+          if (sm.cooldown <= 0) {
+            sm.windup = 0.36;
+            sm.cooldown = 1.75 + Math.random() * 1.65;
+          }
+        }
+      }
+    }
+
+    // Advance airborne snowballs & check impacts against the car or ground
+    for (let i = snowballs.length - 1; i >= 0; i--) {
+      const b = snowballs[i];
+      b.life -= dt;
+      b.vy -= GRAV * dt;
+      b.x += b.vx * dt;
+      b.y += b.vy * dt;
+      b.z += b.vz * dt;
+      b.mesh.position.set(b.x, b.y, b.z);
+
+      let hitCar = false;
+      if (car) {
+        const dx = b.x - car.x;
+        const dz = b.z - car.z;
+        const c = Math.cos(car.heading);
+        const s = Math.sin(car.heading);
+        const lx = dx * c - dz * s;
+        const lz = dx * s + dz * c;
+        const hitR = 0.35;
+        if (
+          Math.abs(lx) < car.spec.L * 0.5 + hitR &&
+          Math.abs(lz) < car.spec.W * 0.5 + hitR &&
+          b.y >= G + 0.15 &&
+          b.y <= G + car.spec.Ht + 0.45
+        ) {
+          hitCar = true;
+        }
+      }
+
+      if (hitCar || b.y <= G + 0.12 || b.life <= 0) {
+        if (hitCar) {
+          spawnBurst(b.x, b.y, b.z);
+          attachCarSplat(car, b.x, b.y, b.z);
+          onSnowHit?.({ cockpit: !garage.chase, car });
+        } else if (b.y <= G + 0.12) {
+          spawnBurst(b.x, G + 0.14, b.z);
+        }
+        root.remove(b.mesh);
+        snowballs.splice(i, 1);
+      }
+    }
+
+    // Animate snowburst splash particles
+    for (let i = puffs.length - 1; i >= 0; i--) {
+      const p = puffs[i];
+      p.life -= dt;
+      if (p.life <= 0) {
+        root.remove(p.mesh);
+        puffs.splice(i, 1);
+        continue;
+      }
+      p.vy -= 9.8 * dt;
+      p.mesh.position.x += p.vx * dt;
+      p.mesh.position.y = Math.max(G + 0.05, p.mesh.position.y + p.vy * dt);
+      p.mesh.position.z += p.vz * dt;
+      const sc = Math.max(0.05, p.life / p.maxLife);
+      p.mesh.scale.setScalar(sc);
+    }
+
+    // Gently melt snow splats stuck on the car body
+    for (let i = carSplats.length - 1; i >= 0; i--) {
+      const sp = carSplats[i];
+      sp.life -= dt;
+      if (sp.life <= 0) {
+        sp.mesh.parent?.remove(sp.mesh);
+        carSplats.splice(i, 1);
+        continue;
+      }
+      if (sp.life < 0.7) {
+        const f = sp.life / 0.7;
+        sp.mesh.scale.set(1.25 * f, 0.36 * f, 1.25 * f);
+      }
+    }
   }
 
-  return { root, update };
+  return { root, update, setNight, snowmen, snowballs };
 }

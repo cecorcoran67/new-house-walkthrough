@@ -559,6 +559,7 @@ function buildHouses(scene) {
   windows.count = wi;
   fascias.count = fi;
   canopies.count = ci;
+  return hm;
 }
 
 // ---- Trees -------------------------------------------------------------------------------
@@ -651,11 +652,17 @@ export function buildWorld(scene) {
   buildAreas(scene);
   buildFence(scene);
   buildLotEdges(scene);
-  buildHouses(scene);
+  const houseMats = buildHouses(scene);
   const trees = buildTrees(scene);
   const christmas = buildChristmasVillage(scene);
   buildCoast(scene);
-  return { houses: houses.length, trees, roads: ROADS.length, christmas };
+  const setNight = (on) => {
+    houseMats.windowMat.emissive.setHex(on ? 0xffbe66 : 0x52391d);
+    houseMats.windowMat.emissiveIntensity = on ? 1.35 : 0.35;
+    houseMats.sconce.emissiveIntensity = on ? 2.8 : 1.4;
+    christmas.setNight(on);
+  };
+  return { houses: houses.length, trees, roads: ROADS.length, christmas, setNight };
 }
 
 export const attribution = map.attribution;
