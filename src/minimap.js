@@ -1,6 +1,7 @@
 import { ROADS, AREAS, FENCE, LOT, AREA_COLOR } from './world.js';
 import { COAST_AREAS, BEACHES } from './coast.js';
 import { VILLAGE } from './christmas.js';
+import { CHINATOWN } from './chinatown.js';
 
 // Round map in the corner of the HUD. You sit at the centre and the way you are facing (or the
 // car's nose) is up; an N on the rim shows north and a dot on the rim points home once the
@@ -179,6 +180,7 @@ export class Minimap {
     };
     rim(home[0], home[1], pin * 1.25, this.accent);
     rim(VILLAGE.cx, VILLAGE.cz, pin * 1.15, '#c81d25');
+    rim(CHINATOWN.cx, CHINATOWN.cz, pin * 1.15, '#e5b83c');
     for (const b of BEACHES) rim(b.x, b.z, pin, this.muted);
     // Festive star marker inside the minimap when the Christmas Village is in view
     const [vx, vy] = toScreen(VILLAGE.cx - x, VILLAGE.cz - z);
@@ -195,6 +197,22 @@ export class Minimap {
       ctx.fill();
       ctx.strokeStyle = '#ffd15c';
       ctx.lineWidth = 1.4;
+      ctx.stroke();
+    }
+    // Lantern diamond marker inside the minimap when Chinatown is in view
+    const [cx2, cy2] = toScreen(CHINATOWN.cx - x, CHINATOWN.cz - z);
+    if (cx2 * cx2 + cy2 * cy2 <= (R - pin * 2.2) ** 2) {
+      const r2 = pin * 1.45;
+      ctx.beginPath();
+      ctx.moveTo(cx2, cy2 - r2);
+      ctx.lineTo(cx2 + r2, cy2);
+      ctx.lineTo(cx2, cy2 + r2);
+      ctx.lineTo(cx2 - r2, cy2);
+      ctx.closePath();
+      ctx.fillStyle = '#d4201c';
+      ctx.fill();
+      ctx.strokeStyle = '#ffd85c';
+      ctx.lineWidth = 1.6;
       ctx.stroke();
     }
     const wp = extras.waypoint;

@@ -6,6 +6,7 @@ import { addObb, setFence, insideFence, pointInPolygon, solidAt } from './obstac
 import { H } from './house.js';
 import { helipadPrecinct } from './heli.js';
 import { christmasPrecinct, christmasRoads, buildChristmasVillage } from './christmas.js';
+import { chinatownPrecinct, chinatownRoads, buildChinatown } from './chinatown.js';
 import { buildCoast } from './coast.js';
 import { buildInstancedForest } from './trees.js';
 
@@ -20,10 +21,10 @@ const rnd = () => ((seed = (seed * 16807) % 2147483647) - 1) / 2147483646;
 const pick = (list) => list[Math.floor(rnd() * list.length)];
 
 export const LOT = pairs(map.lot); // street-left, street-right, rear-right, rear-left
-export const ROADS = [...map.roads.map((r) => ({ name: r.n, w: r.w, pts: pairs(r.p) })), ...christmasRoads()];
+export const ROADS = [...map.roads.map((r) => ({ name: r.n, w: r.w, pts: pairs(r.p) })), ...christmasRoads(), ...chinatownRoads()];
 const LOTS = map.lots.map((l) => ({ vacant: !!l.v, pts: pairs(l.p) }));
 export const AREAS = map.areas.map((a) => ({ kind: a.k, pts: pairs(a.p) }));
-AREAS.push(helipadPrecinct(), christmasPrecinct());
+AREAS.push(helipadPrecinct(), christmasPrecinct(), chinatownPrecinct());
 export const FENCE = pairs(map.boundary);
 
 // ---- Road lookup -------------------------------------------------------------------------
@@ -134,7 +135,7 @@ function buildRoads(scene) {
   flatMesh(scene, lines, layerMat(0xd9b23a, 4, 0.7), G + 0.035);
 }
 
-export const AREA_COLOR = { golf: 0x6fa24f, park: 0x5c9447, pitch: 0x86b061, water: 0x3d7fae, wood: 0x35592d, sand: 0xe6d4a0, snow: 0xeef3f8 };
+export const AREA_COLOR = { golf: 0x6fa24f, park: 0x5c9447, pitch: 0x86b061, water: 0x3d7fae, wood: 0x35592d, sand: 0xe6d4a0, snow: 0xeef3f8, plaza: 0x9c9286 };
 function buildAreas(scene) {
   const byKind = {};
   for (const a of AREAS) polygonFill((byKind[a.kind] ||= []), a.pts);
@@ -655,14 +656,16 @@ export function buildWorld(scene) {
   const houseMats = buildHouses(scene);
   const trees = buildTrees(scene);
   const christmas = buildChristmasVillage(scene);
+  const chinatown = buildChinatown(scene);
   buildCoast(scene);
   const setNight = (on) => {
     houseMats.windowMat.emissive.setHex(on ? 0xffbe66 : 0x52391d);
     houseMats.windowMat.emissiveIntensity = on ? 1.35 : 0.35;
     houseMats.sconce.emissiveIntensity = on ? 2.8 : 1.4;
     christmas.setNight(on);
+    chinatown.setNight(on);
   };
-  return { houses: houses.length, trees, roads: ROADS.length, christmas, setNight };
+  return { houses: houses.length, trees, roads: ROADS.length, christmas, chinatown, setNight };
 }
 
 export const attribution = map.attribution;

@@ -7,6 +7,7 @@ import i4RevsUrl from './audio/i4-revs.mp3';
 import doorUrl from './audio/door.mp3';
 import thudUrl from './audio/thud.mp3';
 import { CarolPlayer } from './carols.js';
+import { ChineseMusicPlayer } from './chinese_music.js';
 
 // Real recordings, all public domain (CC0) from freesound.org, trimmed and levelled:
 //   nature  "Tropical Birds" by dubminister (#214676), from a balcony in Jacó, Costa Rica
@@ -243,6 +244,8 @@ export class Sound {
     this.honkUntil = 0;
     this.inChristmas = false;
     this.carols = null;
+    this.inChinatown = false;
+    this.chineseMusic = null;
     this.onCarol = null;
     this.files = Object.fromEntries(Object.entries(SOUNDS).map(([name, [url]]) => [name, fetch(url).then((r) => r.arrayBuffer())]));
   }
@@ -295,9 +298,16 @@ export class Sound {
     this.buildVehicleSynth(ctx);
     this.buildRotor(ctx);
     this.buildRadio(ctx);
+    this.buildJet(ctx);
+    this.buildRoomba(ctx);
     this.carols = new CarolPlayer(ctx, this.master, this.noiseBuf);
     if (this.inChristmas) {
       const started = this.carols.setActive(true);
+      if (started) this.onCarol?.(started);
+    }
+    this.chineseMusic = new ChineseMusicPlayer(ctx, this.master, this.noiseBuf);
+    if (this.inChinatown) {
+      const started = this.chineseMusic.setActive(true);
       if (started) this.onCarol?.(started);
     }
 
@@ -427,6 +437,58 @@ export class Sound {
       src.start();
       return g;
     });
+  }
+
+  /** Soft distant jet turbine passby rumble for periodic overhead airliners. */
+  buildJet(ctx) {
+    if (!this.noiseBuf) return;
+    const src = ctx.createBufferSource();
+    src.buffer = this.noiseBuf;
+    src.loop = true;
+    const bp = ctx.createBiquadFilter();
+    bp.type = 'bandpass';
+    bp.frequency.value = 210;
+    bp.Q.value = 0.7;
+    this.jetFilter = bp;
+    this.jetGain = gain(ctx, 0, this.master);
+    src.connect(bp);
+    bp.connect(this.jetGain);
+    src.start();
+  }
+
+  setJetLevel(level) {
+    if (!this.ctx || !this.jetGain) return;
+    const t = this.ctx.currentTime;
+    this.jetGain.gain.setTargetAtTime(clamp(level, 0, 1) * 0.14, t, 0.25);
+    if (this.jetFilter) this.jetFilter.frequency.setTargetAtTime(160 + level * 170, t, 0.25);
+  }
+
+  /** Soft indoor electric suction & brushless motor hum for the house Roomba. */
+  buildRoomba(ctx) {
+    if (!this.noiseBuf) return;
+    this.roombaGain = gain(ctx, 0, this.master);
+    const src = ctx.createBufferSource();
+    src.buffer = this.noiseBuf;
+    src.loop = true;
+    const bp = ctx.createBiquadFilter();
+    bp.type = 'bandpass';
+    bp.frequency.value = 520;
+    bp.Q.value = 1.6;
+    src.connect(bp);
+    bp.connect(this.roombaGain);
+    src.start();
+
+    const motor = ctx.createOscillator();
+    const mg = gain(ctx, 0.18, this.roombaGain);
+    motor.type = 'triangle';
+    motor.frequency.value = 235;
+    motor.connect(mg);
+    motor.start();
+  }
+
+  setRoombaLevel(level) {
+    if (!this.ctx || !this.roombaGain) return;
+    this.roombaGain.gain.setTargetAtTime(clamp(level, 0, 1) * 0.055, this.ctx.currentTime, 0.15);
   }
 
   cycleRadio() {
@@ -584,12 +646,75 @@ export class Sound {
     }
   }
 
+  /** Resonant bovine "Moooo!" from the roaming neighborhood cow (distance-attenuated). */
+  moo(dist = 8) {
+    if (!this.ctx) return;
+    const vol = clamp(1 - dist / 32, 0, 1) * 0.22;
+    if (vol < 0.01) return;
+    const t = this.ctx.currentTime;
+    const o = this.ctx.createOscillator();
+    o.type = 'sawtooth';
+    o.frequency.setValueAtTime(116, t);
+    o.frequency.linearRampToValueAtTime(138, t + 0.25);
+    o.frequency.linearRampToValueAtTime(126, t + 0.65);
+    o.frequency.linearRampToValueAtTime(94, t + 1.05);
+    const f1 = this.ctx.createBiquadFilter();
+    f1.type = 'bandpass';
+    f1.frequency.setValueAtTime(360, t);
+    f1.frequency.linearRampToValueAtTime(480, t + 0.35);
+    f1.frequency.linearRampToValueAtTime(300, t + 1.05);
+    f1.Q.value = 3.2;
+    const env = gain(this.ctx, 0.0001, this.master);
+    env.gain.linearRampToValueAtTime(vol, t + 0.12);
+    env.gain.setValueAtTime(vol, t + 0.65);
+    env.gain.exponentialRampToValueAtTime(0.0008, t + 1.15);
+    o.connect(f1);
+    f1.connect(env);
+    o.start(t);
+    o.stop(t + 1.2);
+  }
+
+  /** Staccato "Bawk-bawk-bawk!" from the roaming neighborhood chicken (distance-attenuated). */
+  cluck(dist = 6) {
+    if (!this.ctx) return;
+    const vol = clamp(1 - dist / 26, 0, 1) * 0.17;
+    if (vol < 0.01) return;
+    const t0 = this.ctx.currentTime;
+    const count = 2 + Math.floor(Math.random() * 2);
+    for (let i = 0; i < count; i++) {
+      const t = t0 + i * 0.14;
+      const o = this.ctx.createOscillator();
+      o.type = 'sawtooth';
+      o.frequency.setValueAtTime(620 + Math.random() * 70, t);
+      o.frequency.exponentialRampToValueAtTime(330, t + 0.085);
+      const bp = this.ctx.createBiquadFilter();
+      bp.type = 'bandpass';
+      bp.frequency.value = 1350;
+      bp.Q.value = 2.6;
+      const env = gain(this.ctx, 0.0001, this.master);
+      env.gain.linearRampToValueAtTime(vol, t + 0.015);
+      env.gain.exponentialRampToValueAtTime(0.0008, t + 0.095);
+      o.connect(bp);
+      bp.connect(env);
+      o.start(t);
+      o.stop(t + 0.11);
+    }
+  }
+
   setChristmasZone(inVillage) {
     const next = !!inVillage;
     if (next === this.inChristmas) return '';
     this.inChristmas = next;
     if (!this.carols) return '';
     return this.carols.setActive(next);
+  }
+
+  setChinatownZone(inTown) {
+    const next = !!inTown;
+    if (next === this.inChinatown) return '';
+    this.inChinatown = next;
+    if (!this.chineseMusic) return '';
+    return this.chineseMusic.setActive(next);
   }
 
   update(dt, outside, garage, heli) {
@@ -604,8 +729,11 @@ export class Sound {
 
     const nextCarol = this.carols?.update();
     if (nextCarol) this.onCarol?.(nextCarol);
+    const nextChinese = this.chineseMusic?.update();
+    if (nextChinese) this.onCarol?.(nextChinese);
 
-    const natureScale = this.inChristmas ? 0.25 : 1;
+    const inMusicZone = this.inChristmas || this.inChinatown;
+    const natureScale = inMusicZone ? 0.25 : 1;
     set(this.nature.gain, craft || !outside ? 0 : (cabin ? 0.3 : car ? 0.55 : 0.8) * natureScale, craft ? 0.08 : 0.35);
     set(this.muffle.frequency, cabin ? 1400 : 18000, 0.2);
 
@@ -634,7 +762,7 @@ export class Sound {
 
     set(this.motor.gain, car ? 0.62 : 0, 0.12);
     if (this.radioGain) {
-      set(this.radioGain.gain, car && this.station && !this.inChristmas ? 0.55 : 0, 0.12);
+      set(this.radioGain.gain, car && this.station && !inMusicZone ? 0.55 : 0, 0.12);
       this.radioSrc?.forEach((g, i) => set(g.gain, this.station === i + 1 ? 1 : 0, 0.08));
     }
 

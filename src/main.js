@@ -17,6 +17,10 @@ import { Sound, STATIONS } from './sound.js';
 import { Minimap } from './minimap.js';
 import { Helipad, PAD } from './heli.js';
 import { inChristmasVillage, VILLAGE } from './christmas.js';
+import { inChinatown, CHINATOWN } from './chinatown.js';
+import { Animals } from './animals.js';
+import { Airplanes } from './planes.js';
+import { Roomba } from './roomba.js';
 import { beachAt } from './coast.js';
 import { Life } from './life.js';
 
@@ -252,6 +256,9 @@ furnishUpper(house);
 buildSite(scene);
 const world = buildWorld(scene);
 const life = new Life(scene);
+const animals = new Animals(scene);
+const planes = new Airplanes(scene);
+const roomba = new Roomba(scene);
 
 const player = new Player(camera, canvas);
 const garage = new Garage(scene, camera, player);
@@ -380,6 +387,7 @@ function setNight(on, toast = false) {
   for (const l of houseLights) l.intensity = l.userData.baseIntensity * (isNight ? 1.48 : 1);
   headlamp.emissiveIntensity = isNight ? 2.8 : 0.7;
   world.setNight(isNight);
+  planes.setNight(isNight);
   focusShadows(player.pos, true);
 
   nightBtn.firstElementChild.textContent = isNight ? 'Day' : 'Night';
@@ -555,7 +563,8 @@ function currentRoom() {
   const { x, y, z } = player.pos;
   const coast = beachAt(x, z);
   const christmas = inChristmasVillage(x, z) ? 'Christmas Village' : '';
-  if (heli.craft || y > H.grade + 4) return coast || christmas || streetAt(x, z) || 'Los Reyes';
+  const chinatown = inChinatown(x, z) ? 'Chinatown' : '';
+  if (heli.craft || y > H.grade + 4) return coast || christmas || chinatown || streetAt(x, z) || 'Los Reyes';
   const floor = y > 2.4 ? 1 : 0;
   const onStairs = x > -9 && x < -6.3 && z > -2 && z < 1.5 && y > 0.1 && y < 3.25;
   if (onStairs) return 'Stairs';
@@ -563,7 +572,7 @@ function currentRoom() {
     if (f === floor && x >= x0 && x <= x1 && z >= z0 && z <= z1) return name;
   }
   if (floor === 1) return 'Second floor';
-  return coast || christmas || streetAt(x, z) || (pointInPolygon(x, z, LOT) ? 'Garden' : 'Los Reyes');
+  return coast || christmas || chinatown || streetAt(x, z) || (pointInPolygon(x, z, LOT) ? 'Garden' : 'Los Reyes');
 }
 
 // Places to jump to, from the buttons on the start card or number keys 1-9 / 0.
@@ -578,6 +587,7 @@ const SPOTS = [
   ['Cars', 9.5, H.grade, 17.5, 0.35],
   ['Helicopter', PAD.x + 0.4, H.grade, PAD.z - 2.2, Math.PI],
   ['Christmas Village', VILLAGE.westGate.x - 10, H.grade, VILLAGE.cz, -Math.PI / 2],
+  ['Chinatown', CHINATOWN.westGate.x - 10, H.grade, CHINATOWN.cz, -Math.PI / 2],
 ];
 const places = document.getElementById('places');
 SPOTS.forEach(([name, ...spot], i) => {
@@ -594,8 +604,10 @@ SPOTS.forEach(([name, ...spot], i) => {
     enter();
   });
   places.append(b);
-  const key = i < 9 ? `Digit${i + 1}` : 'Digit0';
-  document.addEventListener('keydown', (e) => e.code === key && go());
+  if (i < 10) {
+    const key = i < 9 ? `Digit${i + 1}` : 'Digit0';
+    document.addEventListener('keydown', (e) => e.code === key && go());
+  }
 });
 
 // Portrait phones get a taller field of view so the view never narrows below the landscape one.
@@ -637,6 +649,10 @@ function frame() {
   }
   updateDoors(player.pos, dt);
   world.christmas.update(dt, player.pos, garage, handleSnowHit);
+  world.chinatown.update(dt, player.pos);
+  animals.update(dt, player, garage, sound);
+  planes.update(dt, player.pos, sound);
+  roomba.update(dt, player.pos, sound);
   // Keep live vehicle headlight SpotLight mounted on the driven vehicle's nose at night
   if (isNight && garage.car) {
     const car = garage.car;
@@ -658,6 +674,8 @@ function frame() {
   const place = currentRoom();
   const startedCarol = sound.setChristmasZone(inChristmasVillage(player.pos.x, player.pos.z) && !flying);
   if (startedCarol) flashRadio({ name: `♪ ${startedCarol}` });
+  const startedChinese = sound.setChinatownZone(inChinatown(player.pos.x, player.pos.z) && !flying);
+  if (startedChinese) flashRadio({ name: `♪ ${startedChinese}` });
   sound.update(dt, !INDOORS.has(place), garage, heli);
   flashDistrict(districtOf(place));
   const yaw = mapYaw();
@@ -693,7 +711,7 @@ function frame() {
 renderer.setAnimationLoop(frame);
 
 // Exposed for debugging / automated checks from the console.
-window.__house = { scene, camera, renderer, player, garage, traffic, parked, heli, sound, world, life, colliders, doors, THREE, setNight };
+window.__house = { scene, camera, renderer, player, garage, traffic, parked, heli, sound, world, life, animals, planes, roomba, colliders, doors, THREE, setNight };
 // Debug camera: __house.cam(x, y, z, lookX, lookY, lookZ) parks a free camera; __house.walk() resumes walking.
 const walkUpdate = player.update.bind(player);
 window.__house.cam = (x, y, z, tx, ty, tz) => {
