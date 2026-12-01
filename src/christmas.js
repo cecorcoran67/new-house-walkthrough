@@ -3,11 +3,12 @@ import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js
 import { colorMat, drawnMaterial } from './materials.js';
 import { addObb, pointInPolygon } from './obstacles.js';
 import { H } from './house.js';
+import { dressAdventVillage } from './advent_kit.js';
 
-// Drive-through Christmas Village in the heart of Los Reyes Condominio, connecting
-// Avenida de los Claveles (west) to Avenida de los Geranios (east) around a towering
-// centerpiece Christmas tree plaza, lined with glowing light-tunnel arches, snow-roofed
-// alpine chalets, Santa's sleigh & reindeer, snowmen, candy canes, and falling snow.
+// Drive-through Advent Village in the heart of Los Reyes Condominio, connecting
+// Avenida de los Claveles (west) to Avenida de los Geranios (east) around a plaza of
+// 24 numbered Advent cottages, light-tunnel arches, sleigh & reindeer, snowmen,
+// candy canes, and falling snow. Kit meshes are CC0 (see public/models/advent-village).
 
 const G = H.grade;
 
@@ -45,13 +46,13 @@ export function christmasRoads() {
     ring.push([+(cx + Math.cos(a) * ringR).toFixed(2), +(cz + Math.sin(a) * ringR).toFixed(2)]);
   }
   return [
-    { name: 'Christmas Village', w: 5.8, pts: [[-35, cz], [-17, cz], [2, cz], [cx - ringR, cz]] },
-    { name: 'Christmas Village', w: 5.8, pts: ring },
-    { name: 'Christmas Village', w: 5.8, pts: [[cx + ringR, cz], [74, cz], [93, cz], [112, cz]] },
+    { name: 'Advent Village', w: 5.8, pts: [[-35, cz], [-17, cz], [2, cz], [cx - ringR, cz]] },
+    { name: 'Advent Village', w: 5.8, pts: ring },
+    { name: 'Advent Village', w: 5.8, pts: [[cx + ringR, cz], [74, cz], [93, cz], [112, cz]] },
   ];
 }
 
-/** True whenever (x, z) is inside the Christmas Village park or passing through its entrance gateways. */
+/** True whenever (x, z) is inside the Advent Village park or passing through its entrance gateways. */
 export function inChristmasVillage(x, z) {
   if (x < -34 || x > 110 || z < 170 || z > 278) return false;
   if (Math.abs(z - VILLAGE.cz) < 7.5 && x >= -28 && x <= 104) return true;
@@ -469,7 +470,7 @@ function addArchway(parent, batch, mats, x, z, facingSign) {
   }
 
   // Double-sided Welcome Banner Signboard facing both incoming & outgoing drivers
-  const signMat = makeSignMat('★ CHRISTMAS VILLAGE ★', 'LOS REYES · FELIZ NAVIDAD', '#7f141b', '#efc24d');
+  const signMat = makeSignMat('★ ADVENT VILLAGE ★', 'LOS REYES · 24 DOORS', '#7f141b', '#efc24d');
   const board = new THREE.Mesh(new THREE.BoxGeometry(0.18, 1.35, 6.2), [
     signMat, signMat, mats.gold, mats.gold, mats.gold, mats.gold,
   ]);
@@ -1096,7 +1097,7 @@ function buildSnowfall(parent) {
 // ---- Main Builder -------------------------------------------------------------------------
 export function buildChristmasVillage(scene) {
   const root = new THREE.Group();
-  root.name = 'ChristmasVillage';
+  root.name = 'AdventVillage';
   scene.add(root);
 
   const mats = makeMaterials();
@@ -1112,53 +1113,23 @@ export function buildChristmasVillage(scene) {
   [-10, -3, 4, 11].forEach((x, i) => addLightArch(batch, mats, x, VILLAGE.cz, 4.35, 5.45, i));
   [65, 72, 79, 86].forEach((x, i) => addLightArch(batch, mats, x, VILLAGE.cz, 4.35, 5.45, i + 2));
 
-  // 3. Giant Candy Canes & Victorian Lanterns lining the entire drive-through avenue + roundabout
-  for (const x of [-13.5, -6.5, 0.5, 7.5, 14.5, 61.5, 68.5, 75.5, 82.5, 89.5]) {
-    for (const side of [-1, 1]) {
-      addCandyCane(batch, mats, x, VILLAGE.cz + side * 4.75, side > 0 ? Math.PI / 2 : -Math.PI / 2, 1.05);
-    }
-  }
-  for (const x of [-9.5, 4.5, 71.5, 85.5]) {
-    for (const side of [-1, 1]) {
-      addLantern(batch, mats, x, VILLAGE.cz + side * 5.2);
-    }
-  }
-  // Roundabout outer ring candy canes & lanterns (skipping the West & East roadway openings)
+  // 3. Sparse procedural candy canes on the roundabout verge (kit adds boulevard props)
   for (let i = 0; i < 16; i++) {
     const a = (i / 16) * Math.PI * 2;
-    if (Math.abs(Math.sin(a)) < 0.34) continue; // keep west/east entry lanes completely open
+    if (Math.abs(Math.sin(a)) < 0.34) continue;
     const rx = VILLAGE.cx + Math.cos(a) * 23.6;
     const rz = VILLAGE.cz + Math.sin(a) * 23.6;
     if (i % 2 === 0) addLantern(batch, mats, rx, rz);
     else addCandyCane(batch, mats, rx, rz, -a + Math.PI / 2, 1.15);
   }
 
-  // 4. Towering Centerpiece Christmas Tree Plaza & Spinning Star
-  const starGroup = addCenterpieceTree(root, batch, mats);
+  // 4. Plaza island + fallback procedural tree (hidden once CC0 Advent kit loads)
+  const legacyDecor = new THREE.Group();
+  legacyDecor.name = 'LegacyVillageDecor';
+  root.add(legacyDecor);
+  const starGroup = addCenterpieceTree(legacyDecor, batch, mats);
 
-  // 5. 10 Cozy Snow-Roofed Christmas Market Chalets & Two-Story Alpine Lodges facing the drive-through route
-  const chalets = [
-    // West boulevard (North & South)
-    { x: -6, z: 212.5, angle: 0, title: "SANTA'S WORKSHOP", sub: 'NORTH POLE', wallHex: 0x9e2428, shutterHex: 0x1e5c36, lodge: true },
-    { x: 7, z: 211.8, angle: 0.06, title: 'HOT COCOA', sub: '& FRESH CHURROS', wallHex: 0x8a5836, shutterHex: 0x8f1e24 },
-    { x: -6, z: 235.5, angle: Math.PI, title: 'NORTH POLE POST', sub: 'LETTERS TO SANTA', wallHex: 0x24593a, shutterHex: 0x9e2428 },
-    { x: 7, z: 236.2, angle: Math.PI - 0.06, title: 'TOY SHOP', sub: 'WOODEN TOYS', wallHex: 0xc9b597, shutterHex: 0x9e2428, lodge: true },
-    // Framing the Central Tree Roundabout
-    { x: 20, z: 199.5, angle: 0.62, title: 'GINGERBREAD', sub: 'ALPINE BAKERY', wallHex: 0x9c6236, shutterHex: 0x215c38, lodge: true },
-    { x: 56, z: 199.5, angle: -0.62, title: 'TAMALES & ROMPOPE', sub: 'NAVIDAD TICA', wallHex: 0x8c232d, shutterHex: 0x1e5c36, lodge: true },
-    { x: 20, z: 248.5, angle: Math.PI - 0.62, title: 'ORNAMENT MARKET', sub: 'GLASS & GOLD', wallHex: 0x264173, shutterHex: 0x9c2026 },
-    { x: 56, z: 248.5, angle: Math.PI + 0.62, title: 'CANDY SHOP', sub: 'PEPPERMINT LANE', wallHex: 0xb0282f, shutterHex: 0x1d5b35 },
-    // East boulevard (North & South)
-    { x: 76, z: 212.5, angle: 0, title: 'MUSIC BOX', sub: 'CAROLS & BELLS', wallHex: 0x265d63, shutterHex: 0x9c2026 },
-    { x: 76, z: 235.5, angle: Math.PI, title: 'WINTER LODGE', sub: 'LOS REYES', wallHex: 0x6b452c, shutterHex: 0x1e5c36, lodge: true },
-  ];
-  chalets.forEach((c, i) => addChalet(root, batch, mats, c, i));
-
-  // 6. Santa's Sleigh & 4 Reindeer (North Lawn spotlight) + Festive Bandstand Gazebo (South Lawn)
-  addSantaSleigh(batch, mats, 35.5, 194.5, -0.18);
-  addFestiveGazebo(batch, mats, 38, 255.5);
-
-  // 7. Mischievous Animated Snowmen scattered along the drive-through lawns (throw snowballs at cars!)
+  // 5. Mischievous Animated Snowmen (keep procedural — they throw snowballs at cars)
   const snowmanSpecs = [
     [-12.5, 217, 0.35, 1.05],
     [-12.5, 231, Math.PI - 0.35, 1.0],
@@ -1173,20 +1144,17 @@ export function buildChristmasVillage(scene) {
   ];
   const snowmen = snowmanSpecs.map(([sx, sz, sry, sc], i) => createSnowman(root, mats, sx, sz, sry, sc, i));
 
-  // 8. Ring of Snow-Dusted Pine Trees framing the outer park perimeter (zero road overlap!)
+  // 6. Outer park pines (keep clear of Advent cottages & drive corridor)
   const isClearForTree = (tx, tz) => {
     if (!pointInPolygon(tx, tz, VILLAGE_POLY)) return false;
-    // Stay well clear of West/East drive-through road corridor
     if (Math.abs(tz - VILLAGE.cz) < 16.5 && tx > -25 && tx < 102) return false;
-    // Stay outside central roundabout & inner chalets
-    if (Math.hypot(tx - VILLAGE.cx, tz - VILLAGE.cz) < 33.5) return false;
-    // Stay clear of sleigh & gazebo
+    if (Math.hypot(tx - VILLAGE.cx, tz - VILLAGE.cz) < 36) return false;
     if (Math.hypot(tx - 38, tz - 194.5) < 9.5) return false;
     if (Math.hypot(tx - 38, tz - 255.5) < 8.5) return false;
     return true;
   };
   let planted = 0;
-  for (let tries = 0; tries < 550 && planted < 68; tries++) {
+  for (let tries = 0; tries < 550 && planted < 48; tries++) {
     const tx = -22 + rnd() * 121;
     const tz = 176 + rnd() * 96;
     if (!isClearForTree(tx, tz)) continue;
@@ -1196,7 +1164,18 @@ export function buildChristmasVillage(scene) {
     planted++;
   }
 
-  batch.flush(root);
+  batch.flush(legacyDecor);
+
+  // 7. CC0 Advent kit — 24 numbered cottages + tree, sleigh, stalls, lampposts
+  let adventStar = null;
+  dressAdventVillage(root, VILLAGE, {
+    onReady: (kit) => {
+      legacyDecor.visible = false;
+      adventStar = kit.getObjectByName('AdventStar') || null;
+    },
+  }).catch((err) => {
+    console.warn('Advent Village kit failed to load; keeping procedural plaza', err);
+  });
 
   // 9. Warm Festive Point Lights (enabled dynamically when near the village, boosted at night)
   const lightSpecs = [
@@ -1333,8 +1312,9 @@ export function buildChristmasVillage(scene) {
     if (!active) return;
 
     phase += dt;
-    // Spin golden tree star gently
-    starGroup.rotation.y = phase * 0.55;
+    // Spin golden tree star gently (kit star once loaded, else procedural fallback)
+    const spinStar = adventStar || starGroup;
+    if (spinStar) spinStar.rotation.y = phase * 0.55;
     // Softly twinkle the 4 festive bulb colors out of phase (extra vivid at night!)
     const nBoost = nightMode ? 1.45 : 1;
     mats.twinkle[0].emissiveIntensity = (1.65 + 0.55 * Math.sin(phase * 2.6)) * nBoost;

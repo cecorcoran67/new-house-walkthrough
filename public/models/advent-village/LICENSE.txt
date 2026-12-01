@@ -1,0 +1,10 @@
+Advent Village kit assets (CC0 1.0 Universal)
+Source pack: Christmas Village — https://3dassets.dev/packs/christmas-village
+CDN originals: https://cdn.3dassets.dev/assets/*/v1/model.glb
+License: CC0 1.0 — https://creativecommons.org/publicdomain/zero/1.0/
+No attribution required; credit kept here for provenance.
+
+Note: threejsassets.com Advent Village / Christmas Winter Wonderland
+GLBs were not used. Free-tier downloads require a signed-in account /
+API key (Authorization: Bearer tja_live_…); CDN preview URLs return 403
+and browser previews do not grant production-use rights.

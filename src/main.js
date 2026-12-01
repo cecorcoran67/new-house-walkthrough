@@ -289,7 +289,7 @@ function enter() {
   else player.lock();
 }
 document.getElementById('start').addEventListener('click', enter);
-document.getElementById('credit').textContent = `${attribution} · Sounds: freesound.org (CC0) · Textures: polyhaven.com (CC0)`;
+document.getElementById('credit').textContent = `${attribution} · Sounds: freesound.org (CC0) · Textures: polyhaven.com (CC0) · Advent Village kit: 3dassets.dev Christmas Village (CC0)`;
 
 // Getting in and out of the cars: E on a keyboard, or the button that appears beside a car.
 const actBtn = document.getElementById('act');
@@ -574,7 +574,7 @@ const INDOORS = new Set(['Stairs', 'Second floor', ...ROOMS.map((r) => r[0]).fil
 function currentRoom() {
   const { x, y, z } = player.pos;
   const coast = beachAt(x, z);
-  const christmas = inChristmasVillage(x, z) ? 'Christmas Village' : '';
+  const christmas = inChristmasVillage(x, z) ? 'Advent Village' : '';
   const chinatown = inChinatown(x, z) ? 'Chinatown' : '';
   if (heli.craft || y > H.grade + 4) return coast || christmas || chinatown || streetAt(x, z) || 'Los Reyes';
   const floor = y > 2.4 ? 1 : 0;
@@ -598,7 +598,7 @@ const SPOTS = [
   ['Terrace', 2, 0, -12.5, Math.PI], // looking back at the house
   ['Cars', 9.5, H.grade, 17.5, 0.35],
   ['Helicopter', PAD.x + 0.4, H.grade, PAD.z - 2.2, Math.PI],
-  ['Christmas Village', VILLAGE.westGate.x - 10, H.grade, VILLAGE.cz, -Math.PI / 2],
+  ['Advent Village', VILLAGE.westGate.x - 10, H.grade, VILLAGE.cz, -Math.PI / 2],
   ['Chinatown', CHINATOWN.westGate.x - 10, H.grade, CHINATOWN.cz, -Math.PI / 2],
 ];
 const places = document.getElementById('places');
