@@ -1,0 +1,82 @@
+{
+  "name": "Sentinel Superhero",
+  "units": "metres",
+  "origin": "base_center_between_feet_z0",
+  "target_height_m": 1.92,
+  "base_asset": {
+    "name": "Universal Base Characters - Superhero_Male_FullBody",
+    "author": "Quaternius",
+    "source": "https://quaternius.com/packs/universalbasecharacters.html",
+    "license": "CC0 1.0 Universal (Public Domain)"
+  },
+  "parts": [
+    {
+      "name": "Body",
+      "source": "sculpted_cc0_base_posed",
+      "height_m": 1.92,
+      "material": "1024px baked PBR tactical suit + warm sunlit skin",
+      "attaches_to": "ground_z0"
+    },
+    {
+      "name": "Eyes",
+      "source": "sculpted_cc0_base_posed",
+      "material": "glossy sclera + steel-blue iris + pupil",
+      "attaches_to": "Body.head"
+    },
+    {
+      "name": "Eyebrows",
+      "source": "sculpted_cc0_base_posed",
+      "material": "dark espresso matte hair",
+      "attaches_to": "Body.head"
+    },
+    {
+      "name": "Hair",
+      "size_cm": [17.5, 21.0, 14.5],
+      "position_m": [0.0, 0.01, 1.81],
+      "material": "dark espresso sculpted hair with subtle sheen",
+      "attaches_to": "Body.head"
+    },
+    {
+      "name": "Mask",
+      "size_cm": [13.8, 6.2, 5.0],
+      "position_m": [0.0, -0.095, 1.79],
+      "material": "satin obsidian armored domino mask",
+      "attaches_to": "Body.head"
+    },
+    {
+      "name": "ChestEmblem",
+      "size_cm": [24.0, 2.6, 21.0],
+      "position_m": [0.0, -0.14, 1.43],
+      "material": "brushed gold shield frame + crimson field + gold star-bolt",
+      "attaches_to": "Body.chest"
+    },
+    {
+      "name": "Belt",
+      "size_cm": [35.0, 25.0, 8.0],
+      "position_m": [0.0, 0.01, 1.09],
+      "material": "brushed gold buckle & pouches + crimson/gold tactical belt",
+      "attaches_to": "Body.waist"
+    },
+    {
+      "name": "Gauntlets",
+      "size_cm": [12.0, 12.0, 22.0],
+      "position_m": "paired_on_left_and_right_forearms",
+      "material": "crimson tactical leather + brushed gold rim & fins",
+      "attaches_to": "Body.forearms"
+    },
+    {
+      "name": "BootCuffs",
+      "size_cm": [14.0, 16.0, 10.0],
+      "position_m": "paired_on_left_and_right_shins_z0.45",
+      "material": "crimson leather V-cuff + brushed gold trim",
+      "attaches_to": "Body.calves"
+    },
+    {
+      "name": "Cape",
+      "size_cm": [112.0, 42.0, 138.0],
+      "position_m": [0.0, 0.16, 0.92],
+      "material": "crimson matte-satin cloth with gold shoulder clasps",
+      "attaches_to": "Body.shoulders"
+    }
+  ]
+}

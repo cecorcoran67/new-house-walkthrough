@@ -24,6 +24,7 @@ import { Roomba } from './roomba.js';
 import { beachAt } from './coast.js';
 import { Life } from './life.js';
 import { Pinball } from './pinball.js';
+import { Superhero } from './superhero.js';
 
 const canvas = document.getElementById('scene');
 // Phones and short windows skip MSAA and use a smaller shadow map; the fill rate of a 4096 soft map dominates there.
@@ -262,6 +263,12 @@ const planes = new Airplanes(scene);
 const roomba = new Roomba(scene);
 
 const player = new Player(camera, canvas);
+const superhero = new Superhero(scene, {
+  onLoaded: () => {
+    superhero.setNight(isNight);
+    focusShadows(player.pos, true);
+  },
+});
 const garage = new Garage(scene, camera, player);
 const traffic = new Traffic(scene, camera, garage, player);
 const parked = new Parked(scene, camera, garage, player);
@@ -289,7 +296,7 @@ function enter() {
   else player.lock();
 }
 document.getElementById('start').addEventListener('click', enter);
-document.getElementById('credit').textContent = `${attribution} · Sounds: freesound.org (CC0) · Textures: polyhaven.com (CC0) · Advent Village: procedural Three.js (inspired by threejsassets.com/advent)`;
+document.getElementById('credit').textContent = `${attribution} · Sounds: freesound.org (CC0) · Textures: polyhaven.com (CC0) · Superhero base: Quaternius (CC0 1.0) · Advent Village: procedural Three.js (inspired by threejsassets.com/advent)`;
 
 // Getting in and out of the cars: E on a keyboard, or the button that appears beside a car.
 const actBtn = document.getElementById('act');
@@ -400,6 +407,7 @@ function setNight(on, toast = false) {
   headlamp.emissiveIntensity = isNight ? 2.8 : 0.7;
   world.setNight(isNight);
   planes.setNight(isNight);
+  superhero.setNight(isNight);
   focusShadows(player.pos, true);
 
   nightBtn.firstElementChild.textContent = isNight ? 'Day' : 'Night';
@@ -742,7 +750,7 @@ function frame() {
 renderer.setAnimationLoop(frame);
 
 // Exposed for debugging / automated checks from the console.
-window.__house = { scene, camera, renderer, player, garage, traffic, parked, heli, sound, world, life, animals, planes, roomba, pinball, colliders, doors, THREE, setNight };
+window.__house = { scene, camera, renderer, player, superhero, garage, traffic, parked, heli, sound, world, life, animals, planes, roomba, pinball, colliders, doors, THREE, setNight };
 // Debug camera: __house.cam(x, y, z, lookX, lookY, lookZ) parks a free camera; __house.walk() resumes walking.
 const walkUpdate = player.update.bind(player);
 window.__house.cam = (x, y, z, tx, ty, tz) => {
