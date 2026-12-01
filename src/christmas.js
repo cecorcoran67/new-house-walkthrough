@@ -3,12 +3,14 @@ import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js
 import { colorMat, drawnMaterial } from './materials.js';
 import { addObb, pointInPolygon } from './obstacles.js';
 import { H } from './house.js';
-import { dressAdventVillage } from './advent_kit.js';
 
 // Drive-through Advent Village in the heart of Los Reyes Condominio, connecting
-// Avenida de los Claveles (west) to Avenida de los Geranios (east) around a plaza of
-// 24 numbered Advent cottages, light-tunnel arches, sleigh & reindeer, snowmen,
-// candy canes, and falling snow. Kit meshes are CC0 (see public/models/advent-village).
+// Avenida de los Claveles (west) to Avenida de los Geranios (east) around a towering
+// tree plaza lined with 24 richly detailed numbered Advent houses (timber, brick,
+// plaster & stone), glowing paned windows, light arches, sleigh & reindeer, snowmen,
+// candy canes, and falling snow.
+// Visual craft inspired by https://threejsassets.com/advent (their pack GLBs are
+// evaluation-only / not redistributable — this village is original procedural Three.js).
 
 const G = H.grade;
 
@@ -96,6 +98,91 @@ function placed(geo, x, y, z, ry = 0, rx = 0, rz = 0) {
 }
 
 // ---- Festive & Architectural Materials ----------------------------------------------------
+function makeBrickWallMat(hex = 0x8a3a2e) {
+  const c = new THREE.Color(hex);
+  const r0 = Math.round(c.r * 255);
+  const g0 = Math.round(c.g * 255);
+  const b0 = Math.round(c.b * 255);
+  const clampC = (v) => Math.max(0, Math.min(255, Math.round(v)));
+  return drawnMaterial(256, 256, (ctx, w, h) => {
+    ctx.fillStyle = '#cfc6b8';
+    ctx.fillRect(0, 0, w, h);
+    const rows = 14;
+    const cols = 8;
+    const rh = h / rows;
+    const cw = w / cols;
+    for (let r = 0; r < rows; r++) {
+      const off = (r % 2) * (cw * 0.5);
+      for (let c = -1; c <= cols; c++) {
+        const x = c * cw + off;
+        const y = r * rh;
+        const v = ((r * 17 + c * 11) % 17) - 8;
+        ctx.fillStyle = `rgb(${clampC(r0 + v)},${clampC(g0 + v * 0.6)},${clampC(b0 + v * 0.45)})`;
+        ctx.fillRect(x + 1.5, y + 1.5, cw - 3, rh - 3);
+        ctx.fillStyle = 'rgba(255,255,255,0.08)';
+        ctx.fillRect(x + 2, y + 2, cw - 5, 2);
+        ctx.fillStyle = 'rgba(0,0,0,0.18)';
+        ctx.fillRect(x + 2, y + rh - 3.5, cw - 5, 2);
+      }
+    }
+  }, { material: { roughness: 0.92 } });
+}
+
+function makePlasterWallMat(hex = 0xe8dcc8) {
+  const c = new THREE.Color(hex);
+  const r0 = Math.round(c.r * 255);
+  const g0 = Math.round(c.g * 255);
+  const b0 = Math.round(c.b * 255);
+  const clampC = (v) => Math.max(0, Math.min(255, Math.round(v)));
+  return drawnMaterial(256, 256, (ctx, w, h) => {
+    ctx.fillStyle = `rgb(${r0},${g0},${b0})`;
+    ctx.fillRect(0, 0, w, h);
+    for (let i = 0; i < 1400; i++) {
+      const px = (i * 91) % w;
+      const py = (i * 151) % h;
+      const v = ((i * 13) % 18) - 9;
+      ctx.fillStyle = `rgba(${clampC(r0 + v)},${clampC(g0 + v)},${clampC(b0 + v)},0.22)`;
+      ctx.fillRect(px, py, 5, 4);
+    }
+    // Soft hairline cracks
+    ctx.strokeStyle = 'rgba(90,70,50,0.08)';
+    ctx.lineWidth = 1;
+    for (let i = 0; i < 12; i++) {
+      ctx.beginPath();
+      ctx.moveTo((i * 53) % w, (i * 97) % h);
+      ctx.lineTo(((i * 53) + 40) % w, ((i * 97) + 28) % h);
+      ctx.stroke();
+    }
+  }, { material: { roughness: 0.9 } });
+}
+
+function makeDoorNumberMat(n) {
+  const mat = drawnMaterial(128, 128, (ctx, w, h) => {
+    ctx.fillStyle = '#7f141b';
+    ctx.beginPath();
+    ctx.arc(w / 2, h / 2, 54, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = '#efc24d';
+    ctx.lineWidth = 7;
+    ctx.stroke();
+    ctx.fillStyle = '#efc24d';
+    ctx.font = 'bold 58px Georgia, "Times New Roman", serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(String(n), w / 2, h / 2 + 3);
+  }, {
+    material: {
+      roughness: 0.45,
+      metalness: 0.15,
+      emissive: new THREE.Color(0x3a1014),
+      emissiveIntensity: 0.4,
+    },
+  });
+  mat.map.wrapS = mat.map.wrapT = THREE.ClampToEdgeWrapping;
+  mat.map.repeat.set(1, 1);
+  return mat;
+}
+
 function makePlankWallMat(hex) {
   const c = new THREE.Color(hex);
   const r = Math.round(c.r * 255);
@@ -390,9 +477,19 @@ function makeMaterials() {
     colorMat(0xd9d9e0, 0.16, 0.85),
   ];
 
+  const brick = makeBrickWallMat(0x8a3a2e);
+  brick.map.repeat.set(2.4, 2.1);
+  const brickDark = makeBrickWallMat(0x6a2e28);
+  brickDark.map.repeat.set(2.4, 2.1);
+  const plasterIvory = makePlasterWallMat(0xefe5d1);
+  plasterIvory.map.repeat.set(1.6, 1.6);
+  const plasterRose = makePlasterWallMat(0xe2c4b4);
+  plasterRose.map.repeat.set(1.6, 1.6);
+
   return {
     snow, icicle, pine, pineDark, wood, woodDark, red, redVelvet, green, gold, blue, cream, stone,
     shingle, fachwerk, doorMat, iron, carrot, coal, reindeerFur, antler, terra,
+    brick, brickDark, plasterIvory, plasterRose,
     warmGlow, winGlow, shopWindows, bulbRed, bulbGreen, bulbBlue, starGold,
     candy, awning, ornamentMats,
     twinkle: [warmGlow, bulbRed, bulbGreen, bulbBlue],
@@ -713,13 +810,29 @@ function addCenterpieceTree(parent, batch, mats) {
 }
 
 function addChalet(parent, batch, mats, cfg, idx = 0) {
-  const { x, z, angle, title, sub, wallHex, trimHex = 0x452a18, shutterHex = 0x1e5c36, lodge = false } = cfg;
+  const {
+    x, z, angle, title, sub, wallHex, trimHex = 0x452a18, shutterHex = 0x1e5c36,
+    lodge = false, style = 'plank', door = 0,
+  } = cfg;
   const W = lodge ? 7.2 : 6.6;
   const D = lodge ? 5.6 : 5.2;
   const Hw = lodge ? 4.35 : 3.35;
   const plinthH = 0.52;
-  const wallMat = makePlankWallMat(wallHex);
-  const upperMat = lodge ? mats.fachwerk : wallMat;
+  let wallMat;
+  if (style === 'brick') wallMat = wallHex < 0x500000 ? mats.brickDark : mats.brick;
+  else if (style === 'plaster') wallMat = mats.plasterIvory;
+  else if (style === 'stone') wallMat = mats.stone;
+  else wallMat = makePlankWallMat(wallHex);
+  // Tint plaster variants when a wallHex is provided
+  if (style === 'plaster' && wallHex && wallHex !== 0xe8dcc8) {
+    wallMat = makePlasterWallMat(wallHex);
+    wallMat.map.repeat.set(1.6, 1.6);
+  }
+  if (style === 'brick' && wallHex) {
+    wallMat = makeBrickWallMat(wallHex);
+    wallMat.map.repeat.set(2.4, 2.1);
+  }
+  const upperMat = lodge || style === 'fachwerk' ? mats.fachwerk : wallMat;
   const trimMat = colorMat(trimHex, 0.82);
   const shutterMat = colorMat(shutterHex, 0.72);
   const winMat = mats.shopWindows[idx % mats.shopWindows.length];
@@ -837,6 +950,12 @@ function addChalet(parent, batch, mats, cfg, idx = 0) {
   // Pine wreath + velvet bow on door
   part(new THREE.TorusGeometry(0.32, 0.085, 7, 14), mats.pine, doorX, plinthH + 1.56, D / 2 + 0.18);
   part(new THREE.BoxGeometry(0.18, 0.18, 0.09), mats.redVelvet, doorX, plinthH + 1.26, D / 2 + 0.2);
+  // Advent door number medallion above the wreath
+  if (door > 0) {
+    const numMat = makeDoorNumberMat(door);
+    part(new THREE.CircleGeometry(0.34, 24), numMat, doorX, plinthH + 2.08, D / 2 + 0.2, 0, 0, 0, false);
+    part(new THREE.RingGeometry(0.34, 0.4, 24), mats.gold, doorX, plinthH + 2.08, D / 2 + 0.18, 0, 0, 0, false);
+  }
   // Hanging wrought-iron porch lantern beside the door
   part(new THREE.BoxGeometry(0.06, 0.06, 0.38), mats.iron, doorX + 0.82, plinthH + 2.1, D / 2 + 0.2);
   part(new THREE.CylinderGeometry(0.12, 0.08, 0.28, 6), mats.warmGlow, doorX + 0.82, plinthH + 1.9, D / 2 + 0.36, 0, 0, 0, false);
@@ -1113,23 +1232,68 @@ export function buildChristmasVillage(scene) {
   [-10, -3, 4, 11].forEach((x, i) => addLightArch(batch, mats, x, VILLAGE.cz, 4.35, 5.45, i));
   [65, 72, 79, 86].forEach((x, i) => addLightArch(batch, mats, x, VILLAGE.cz, 4.35, 5.45, i + 2));
 
-  // 3. Sparse procedural candy canes on the roundabout verge (kit adds boulevard props)
+  // 3. Giant Candy Canes & Victorian Lanterns lining the entire drive-through avenue + roundabout
+  for (const x of [-13.5, -6.5, 0.5, 7.5, 14.5, 61.5, 68.5, 75.5, 82.5, 89.5]) {
+    for (const side of [-1, 1]) {
+      addCandyCane(batch, mats, x, VILLAGE.cz + side * 4.75, side > 0 ? Math.PI / 2 : -Math.PI / 2, 1.05);
+    }
+  }
+  for (const x of [-9.5, 4.5, 71.5, 85.5]) {
+    for (const side of [-1, 1]) {
+      addLantern(batch, mats, x, VILLAGE.cz + side * 5.2);
+    }
+  }
+  // Roundabout outer ring candy canes & lanterns (skipping the West & East roadway openings)
   for (let i = 0; i < 16; i++) {
     const a = (i / 16) * Math.PI * 2;
-    if (Math.abs(Math.sin(a)) < 0.34) continue;
+    if (Math.abs(Math.sin(a)) < 0.34) continue; // keep west/east entry lanes completely open
     const rx = VILLAGE.cx + Math.cos(a) * 23.6;
     const rz = VILLAGE.cz + Math.sin(a) * 23.6;
     if (i % 2 === 0) addLantern(batch, mats, rx, rz);
     else addCandyCane(batch, mats, rx, rz, -a + Math.PI / 2, 1.15);
   }
 
-  // 4. Plaza island + fallback procedural tree (hidden once CC0 Advent kit loads)
-  const legacyDecor = new THREE.Group();
-  legacyDecor.name = 'LegacyVillageDecor';
-  root.add(legacyDecor);
-  const starGroup = addCenterpieceTree(legacyDecor, batch, mats);
+  // 4. Towering Centerpiece Christmas Tree Plaza & Spinning Star
+  const starGroup = addCenterpieceTree(root, batch, mats);
 
-  // 5. Mischievous Animated Snowmen (keep procedural — they throw snowballs at cars)
+  // 5. Twenty-four richly detailed Advent houses (timber / brick / plaster / stone)
+  const chalets = [
+    // West boulevard — south of road (doors 1–4)
+    { door: 1, x: -12, z: 211.4, angle: 0, title: 'MULLED WINE', sub: 'DOOR 1', wallHex: 0x8a3a2e, shutterHex: 0x1e5c36, style: 'brick', lodge: true },
+    { door: 2, x: -3.5, z: 211.2, angle: 0.04, title: 'GINGERBREAD', sub: 'DOOR 2', wallHex: 0x9c6236, shutterHex: 0x215c38, style: 'plank', lodge: true },
+    { door: 3, x: 5, z: 211.4, angle: -0.04, title: 'GENERAL STORE', sub: 'DOOR 3', wallHex: 0xc9b597, shutterHex: 0x8f1e24, style: 'plaster' },
+    { door: 4, x: 13.5, z: 211.6, angle: 0.06, title: 'CRECHE STABLE', sub: 'DOOR 4', wallHex: 0x6b452c, shutterHex: 0x1e5c36, style: 'plank' },
+    // West boulevard — north of road (doors 5–8)
+    { door: 5, x: -12, z: 236.6, angle: Math.PI, title: "SANTA'S GROTTO", sub: 'DOOR 5', wallHex: 0x9e2428, shutterHex: 0x1e5c36, style: 'plank', lodge: true },
+    { door: 6, x: -3.5, z: 236.8, angle: Math.PI - 0.04, title: 'PAINTED CHALET', sub: 'DOOR 6', wallHex: 0xe2c4b4, shutterHex: 0x9e2428, style: 'plaster', lodge: true },
+    { door: 7, x: 5, z: 236.6, angle: Math.PI + 0.04, title: 'LOOKOUT HUT', sub: 'DOOR 7', wallHex: 0x5a4a3a, shutterHex: 0x24593a, style: 'stone' },
+    { door: 8, x: 13.5, z: 236.4, angle: Math.PI - 0.06, title: 'CANAL HOUSE', sub: 'DOOR 8', wallHex: 0x7a3a32, shutterHex: 0x264173, style: 'brick', lodge: true },
+    // Plaza ring — keep clear of the 18.5 m roadway (doors 9–18)
+    { door: 9, x: 22, z: 200.2, angle: 0.55, title: 'CAPE COD', sub: 'DOOR 9', wallHex: 0xd9cfc0, shutterHex: 0x264173, style: 'plaster' },
+    { door: 10, x: 30, z: 196.8, angle: 0.2, title: 'VILLAGE STATION', sub: 'DOOR 10', wallHex: 0x8a3a2e, shutterHex: 0x1e5c36, style: 'brick', lodge: true },
+    { door: 11, x: 46, z: 196.8, angle: -0.2, title: 'SWEETSHOP', sub: 'DOOR 11', wallHex: 0xb0282f, shutterHex: 0x1d5b35, style: 'plank' },
+    { door: 12, x: 54, z: 200.2, angle: -0.55, title: 'MOUNTAIN CHURCH', sub: 'DOOR 12', wallHex: 0x6e6a64, shutterHex: 0x9e2428, style: 'stone', lodge: true },
+    { door: 13, x: 63.2, z: 212.2, angle: -Math.PI / 2, title: 'ELF COTTAGE', sub: 'DOOR 13', wallHex: 0x24593a, shutterHex: 0x9e2428, style: 'plank' },
+    { door: 14, x: 63.2, z: 235.8, angle: -Math.PI / 2, title: 'BOOKSHOP', sub: 'DOOR 14', wallHex: 0x6b452c, shutterHex: 0x1e5c36, style: 'plaster', lodge: true },
+    { door: 15, x: 54, z: 247.8, angle: Math.PI + 0.55, title: 'SNOW CHAPEL', sub: 'DOOR 15', wallHex: 0xe8e2d6, shutterHex: 0x264173, style: 'plaster', lodge: true },
+    { door: 16, x: 46, z: 251.2, angle: Math.PI + 0.2, title: 'SNOW GLOBE', sub: 'DOOR 16', wallHex: 0x265d63, shutterHex: 0x9c2026, style: 'plank' },
+    { door: 17, x: 30, z: 251.2, angle: Math.PI - 0.2, title: 'KONDITOREI', sub: 'DOOR 17', wallHex: 0xc9a27a, shutterHex: 0x8f1e24, style: 'plaster' },
+    { door: 18, x: 22, z: 247.8, angle: Math.PI - 0.55, title: "SANTA'S WORKSHOP", sub: 'DOOR 18', wallHex: 0x9e2428, shutterHex: 0x1e5c36, style: 'plank', lodge: true },
+    // East boulevard (doors 19–24)
+    { door: 19, x: 70, z: 211.4, angle: 0, title: 'TOY SHOP', sub: 'DOOR 19', wallHex: 0xc9b597, shutterHex: 0x9e2428, style: 'plank', lodge: true },
+    { door: 20, x: 78.5, z: 211.2, angle: 0.05, title: 'TOWNHOUSE', sub: 'DOOR 20', wallHex: 0x7a3a32, shutterHex: 0x1e5c36, style: 'brick', lodge: true },
+    { door: 21, x: 87, z: 211.5, angle: -0.03, title: 'CAROUSEL KIOSK', sub: 'DOOR 21', wallHex: 0xb0282f, shutterHex: 0x215c38, style: 'plank' },
+    { door: 22, x: 70, z: 236.6, angle: Math.PI, title: 'CHEESE SHOP', sub: 'DOOR 22', wallHex: 0xe2c4b4, shutterHex: 0x8f1e24, style: 'plaster' },
+    { door: 23, x: 78.5, z: 236.8, angle: Math.PI - 0.05, title: 'DINER', sub: 'DOOR 23', wallHex: 0x264173, shutterHex: 0x9c2026, style: 'plank', lodge: true },
+    { door: 24, x: 87, z: 236.5, angle: Math.PI + 0.03, title: 'ALPINE LODGE', sub: 'DOOR 24', wallHex: 0x6b452c, shutterHex: 0x1e5c36, style: 'fachwerk', lodge: true },
+  ];
+  chalets.forEach((c, i) => addChalet(root, batch, mats, c, i));
+
+  // 6. Santa's Sleigh & 4 Reindeer (North Lawn spotlight) + Festive Bandstand Gazebo (South Lawn)
+  addSantaSleigh(batch, mats, 35.5, 194.5, -0.18);
+  addFestiveGazebo(batch, mats, 38, 255.5);
+
+  // 7. Mischievous Animated Snowmen scattered along the drive-through lawns (throw snowballs at cars!)
   const snowmanSpecs = [
     [-12.5, 217, 0.35, 1.05],
     [-12.5, 231, Math.PI - 0.35, 1.0],
@@ -1144,17 +1308,20 @@ export function buildChristmasVillage(scene) {
   ];
   const snowmen = snowmanSpecs.map(([sx, sz, sry, sc], i) => createSnowman(root, mats, sx, sz, sry, sc, i));
 
-  // 6. Outer park pines (keep clear of Advent cottages & drive corridor)
+  // 8. Ring of Snow-Dusted Pine Trees framing the outer park perimeter (zero road overlap!)
   const isClearForTree = (tx, tz) => {
     if (!pointInPolygon(tx, tz, VILLAGE_POLY)) return false;
+    // Stay well clear of West/East drive-through road corridor
     if (Math.abs(tz - VILLAGE.cz) < 16.5 && tx > -25 && tx < 102) return false;
-    if (Math.hypot(tx - VILLAGE.cx, tz - VILLAGE.cz) < 36) return false;
+    // Stay outside central roundabout & Advent house ring
+    if (Math.hypot(tx - VILLAGE.cx, tz - VILLAGE.cz) < 38) return false;
+    // Stay clear of sleigh & gazebo
     if (Math.hypot(tx - 38, tz - 194.5) < 9.5) return false;
     if (Math.hypot(tx - 38, tz - 255.5) < 8.5) return false;
     return true;
   };
   let planted = 0;
-  for (let tries = 0; tries < 550 && planted < 48; tries++) {
+  for (let tries = 0; tries < 550 && planted < 68; tries++) {
     const tx = -22 + rnd() * 121;
     const tz = 176 + rnd() * 96;
     if (!isClearForTree(tx, tz)) continue;
@@ -1164,18 +1331,7 @@ export function buildChristmasVillage(scene) {
     planted++;
   }
 
-  batch.flush(legacyDecor);
-
-  // 7. CC0 Advent kit — 24 numbered cottages + tree, sleigh, stalls, lampposts
-  let adventStar = null;
-  dressAdventVillage(root, VILLAGE, {
-    onReady: (kit) => {
-      legacyDecor.visible = false;
-      adventStar = kit.getObjectByName('AdventStar') || null;
-    },
-  }).catch((err) => {
-    console.warn('Advent Village kit failed to load; keeping procedural plaza', err);
-  });
+  batch.flush(root);
 
   // 9. Warm Festive Point Lights (enabled dynamically when near the village, boosted at night)
   const lightSpecs = [
@@ -1312,9 +1468,8 @@ export function buildChristmasVillage(scene) {
     if (!active) return;
 
     phase += dt;
-    // Spin golden tree star gently (kit star once loaded, else procedural fallback)
-    const spinStar = adventStar || starGroup;
-    if (spinStar) spinStar.rotation.y = phase * 0.55;
+    // Spin golden tree star gently
+    starGroup.rotation.y = phase * 0.55;
     // Softly twinkle the 4 festive bulb colors out of phase (extra vivid at night!)
     const nBoost = nightMode ? 1.45 : 1;
     mats.twinkle[0].emissiveIntensity = (1.65 + 0.55 * Math.sin(phase * 2.6)) * nBoost;

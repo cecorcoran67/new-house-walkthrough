@@ -289,7 +289,7 @@ function enter() {
   else player.lock();
 }
 document.getElementById('start').addEventListener('click', enter);
-document.getElementById('credit').textContent = `${attribution} · Sounds: freesound.org (CC0) · Textures: polyhaven.com (CC0) · Advent Village kit: 3dassets.dev Christmas Village (CC0)`;
+document.getElementById('credit').textContent = `${attribution} · Sounds: freesound.org (CC0) · Textures: polyhaven.com (CC0) · Advent Village: procedural Three.js (inspired by threejsassets.com/advent)`;
 
 // Getting in and out of the cars: E on a keyboard, or the button that appears beside a car.
 const actBtn = document.getElementById('act');
