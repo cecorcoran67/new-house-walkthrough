@@ -515,15 +515,108 @@ function makeMaterials() {
 
   const railSteel = colorMat(0x8a939e, 0.28, 0.85);
   const sleeper = colorMat(0x4a321c, 0.88);
-  const locoRed = colorMat(0x8f1e24, 0.55, 0.15);
-  const locoBlack = colorMat(0x1a1c20, 0.55, 0.35);
-  const cabooseRed = colorMat(0xb0282f, 0.58);
+  const locoRed = colorMat(0x8f1e24, 0.45, 0.22);
+  const locoBlack = colorMat(0x1a1c20, 0.42, 0.45);
+  const cabooseRed = colorMat(0xb0282f, 0.52, 0.12);
+  const brass = colorMat(0xd4a84b, 0.22, 0.92);
+  const steelBright = colorMat(0xb8c0c8, 0.18, 0.9);
+  const hubRed = colorMat(0xa01820, 0.4, 0.25);
+  const ballast = drawnMaterial(128, 128, (ctx, w, h) => {
+    ctx.fillStyle = '#6a6258';
+    ctx.fillRect(0, 0, w, h);
+    for (let i = 0; i < 900; i++) {
+      const gx = (i * 37) % w;
+      const gy = (i * 53) % h;
+      const shade = 70 + ((i * 17) % 90);
+      ctx.fillStyle = `rgb(${shade},${shade - 8},${shade - 18})`;
+      ctx.fillRect(gx, gy, 2 + (i % 3), 2 + ((i * 3) % 3));
+    }
+    // Soft snow dusting
+    ctx.fillStyle = 'rgba(245,248,252,0.22)';
+    for (let i = 0; i < 40; i++) {
+      ctx.beginPath();
+      ctx.arc((i * 61) % w, (i * 89) % h, 3 + (i % 4), 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }, { material: { roughness: 0.95, metalness: 0.05 } });
+  ballast.map.repeat.set(4, 1.2);
+
+  const coachPanel = drawnMaterial(256, 256, (ctx, w, h) => {
+    ctx.fillStyle = '#f0e2c8';
+    ctx.fillRect(0, 0, w, h);
+    // Canvas/panel seams
+    for (let i = 0; i < 8; i++) {
+      const y = (i / 8) * h;
+      const shade = i % 2 === 0 ? 'rgba(180,150,110,0.35)' : 'rgba(255,248,230,0.25)';
+      ctx.fillStyle = shade;
+      ctx.fillRect(0, y, w, h / 8);
+      ctx.fillStyle = 'rgba(90,60,30,0.28)';
+      ctx.fillRect(0, y + h / 8 - 2, w, 2);
+    }
+    for (let x = 0; x < w; x += 42) {
+      ctx.fillStyle = 'rgba(70,45,20,0.22)';
+      ctx.fillRect(x, 0, 2, h);
+    }
+    // Gold pinstripe
+    ctx.strokeStyle = '#d4a84b';
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.moveTo(0, h * 0.72);
+    ctx.lineTo(w, h * 0.72);
+    ctx.stroke();
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.moveTo(0, h * 0.78);
+    ctx.lineTo(w, h * 0.78);
+    ctx.stroke();
+  }, { material: { roughness: 0.78 } });
+  coachPanel.map.repeat.set(2.2, 1.1);
+
+  const tenderLetter = drawnMaterial(512, 160, (ctx, w, h) => {
+    ctx.fillStyle = '#1c1e22';
+    ctx.fillRect(0, 0, w, h);
+    // Canvas weave hint
+    ctx.strokeStyle = 'rgba(255,255,255,0.04)';
+    for (let y = 0; y < h; y += 4) {
+      ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(w, y); ctx.stroke();
+    }
+    // Gold pinstripes
+    ctx.strokeStyle = '#e0b34a';
+    ctx.lineWidth = 4;
+    ctx.strokeRect(10, 10, w - 20, h - 20);
+    ctx.lineWidth = 2;
+    ctx.strokeRect(18, 18, w - 36, h - 36);
+    ctx.fillStyle = '#f0c552';
+    ctx.font = 'bold 42px Georgia, serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText('ADVENT EXPRESS', w / 2, h / 2 - 6);
+    ctx.font = '22px Georgia, serif';
+    ctx.fillStyle = '#c9a27a';
+    ctx.fillText('NORTH LAWN LINE', w / 2, h / 2 + 36);
+  }, { material: { roughness: 0.55, metalness: 0.15 } });
+  tenderLetter.map.wrapS = tenderLetter.map.wrapT = THREE.ClampToEdgeWrapping;
+
+  const coalHeap = drawnMaterial(128, 128, (ctx, w, h) => {
+    ctx.fillStyle = '#121214';
+    ctx.fillRect(0, 0, w, h);
+    for (let i = 0; i < 500; i++) {
+      const shade = 18 + ((i * 19) % 55);
+      ctx.fillStyle = `rgb(${shade},${shade},${shade + 4})`;
+      ctx.beginPath();
+      ctx.arc((i * 47) % w, (i * 73) % h, 2 + (i % 4), 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }, { material: { roughness: 0.95 } });
+
+  const boilerBand = colorMat(0xc9a24a, 0.2, 0.95);
 
   return {
     snow, icicle, pine, pineDark, wood, woodDark, red, redVelvet, green, gold, blue, cream, stone,
     shingle, fachwerk, doorMat, iron, carrot, coal, reindeerFur, antler, terra,
     brick, brickDark, plasterIvory, plasterRose,
     ice, railSteel, sleeper, locoRed, locoBlack, cabooseRed,
+    brass, steelBright, hubRed, ballast, coachPanel, tenderLetter, coalHeap, boilerBand,
     warmGlow, winGlow, shopWindows, bulbRed, bulbGreen, bulbBlue, starGold,
     candy, awning, ornamentMats,
     twinkle: [warmGlow, bulbRed, bulbGreen, bulbBlue],
@@ -1218,9 +1311,26 @@ function ellipsePoint(t, cx, cz, rx, rz) {
   };
 }
 
+function makeNumberPlateMat(num = '12') {
+  return drawnMaterial(128, 128, (ctx, w, h) => {
+    ctx.fillStyle = '#1a1c20';
+    ctx.fillRect(0, 0, w, h);
+    ctx.strokeStyle = '#d4a84b';
+    ctx.lineWidth = 8;
+    ctx.beginPath();
+    ctx.arc(w / 2, h / 2, 48, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.fillStyle = '#f0c552';
+    ctx.font = 'bold 54px Georgia, serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(num, w / 2, h / 2 + 2);
+  }, { material: { roughness: 0.4, metalness: 0.35 } });
+}
+
 function buildTrainTrack(batch, mats) {
   const { cx, cz, rx, rz } = TRAIN;
-  const N = 72;
+  const N = 96;
   for (let i = 0; i < N; i++) {
     const t0 = i / N;
     const t1 = (i + 1) / N;
@@ -1230,24 +1340,102 @@ function buildTrainTrack(batch, mats) {
     const mz = (p0.z + p1.z) / 2;
     const len = Math.hypot(p1.x - p0.x, p1.z - p0.z);
     const ang = Math.atan2(-(p1.z - p0.z), p1.x - p0.x);
-    // Ballast bed + twin rails + wooden sleepers (ang is heading along +X of the segment box)
-    const nx = Math.sin(ang); // lateral in XZ for yaw-about-Y boxes
+    const nx = Math.sin(ang);
     const nz = Math.cos(ang);
-    batch.add(placed(new THREE.BoxGeometry(len + 0.05, 0.08, 1.15), mx, G + 0.04, mz, ang), mats.stone, false);
-    batch.add(placed(new THREE.BoxGeometry(len + 0.02, 0.07, 0.08), mx + nx * 0.28, G + 0.12, mz + nz * 0.28, ang), mats.railSteel, false);
-    batch.add(placed(new THREE.BoxGeometry(len + 0.02, 0.07, 0.08), mx - nx * 0.28, G + 0.12, mz - nz * 0.28, ang), mats.railSteel, false);
-    batch.add(placed(new THREE.BoxGeometry(0.18, 0.06, 1.05), mx, G + 0.07, mz, ang), mats.sleeper, false);
+    // Raised gravel ballast with thin snow shoulders (proud of village snow plane)
+    batch.add(placed(new THREE.BoxGeometry(len + 0.06, 0.18, 1.6), mx, G + 0.08, mz, ang), mats.ballast, false);
+    batch.add(placed(new THREE.BoxGeometry(len + 0.04, 0.07, 0.3), mx + nx * 0.78, G + 0.15, mz + nz * 0.78, ang), mats.snow, false);
+    batch.add(placed(new THREE.BoxGeometry(len + 0.04, 0.07, 0.3), mx - nx * 0.78, G + 0.15, mz - nz * 0.78, ang), mats.snow, false);
+    // Timber sleepers (every segment + mid)
+    batch.add(placed(new THREE.BoxGeometry(0.26, 0.09, 1.28), mx, G + 0.18, mz, ang), mats.sleeper, false);
+    const midX = mx + Math.cos(ang) * (len * 0.35);
+    const midZ = mz - Math.sin(ang) * (len * 0.35);
+    batch.add(placed(new THREE.BoxGeometry(0.26, 0.09, 1.28), midX, G + 0.18, midZ, ang), mats.sleeper, false);
+    // Twin metallic rails (web + head)
+    for (const side of [-1, 1]) {
+      const rxo = nx * 0.32 * side;
+      const rzo = nz * 0.32 * side;
+      batch.add(placed(new THREE.BoxGeometry(len + 0.03, 0.07, 0.05), mx + rxo, G + 0.25, mz + rzo, ang), mats.railSteel, false);
+      batch.add(placed(new THREE.BoxGeometry(len + 0.03, 0.045, 0.1), mx + rxo, G + 0.3, mz + rzo, ang), mats.steelBright, false);
+    }
   }
-  // Tiny station platform + lamp + sign on the east of the oval
-  const st = ellipsePoint(0.0, cx, cz, rx + 2.4, rz);
-  batch.add(placed(new THREE.BoxGeometry(6.2, 0.22, 2.1), st.x, G + 0.11, st.z, st.yaw), mats.wood);
-  batch.add(placed(new THREE.BoxGeometry(6.3, 0.08, 2.2), st.x, G + 0.24, st.z, st.yaw), mats.snow, false);
-  batch.add(placed(new THREE.BoxGeometry(0.18, 2.4, 0.18), st.x + 2.4, G + 1.35, st.z), mats.iron);
-  batch.add(placed(new THREE.BoxGeometry(1.8, 0.7, 0.12), st.x + 2.4, G + 2.55, st.z), mats.gold);
-  const sign = makeSignMat('ADVENT EXPRESS', 'NORTH LAWN', '#5c1218', '#f0c552');
-  // Sign mesh added later as non-batched piece in buildFestiveTrain
-  addObb(st.x, st.z, 3.2, 1.2, st.yaw, G, G + 1.2);
-  return { station: st, signMat: sign };
+
+  // Cozy station platform on the east of the oval
+  const st = ellipsePoint(0.0, cx, cz, rx + 2.55, rz);
+  batch.add(placed(new THREE.BoxGeometry(7.2, 0.28, 2.4), st.x, G + 0.14, st.z, st.yaw), mats.wood);
+  batch.add(placed(new THREE.BoxGeometry(7.4, 0.1, 2.55), st.x, G + 0.3, st.z, st.yaw), mats.snow, false);
+  // Bench + lamp posts on platform
+  batch.add(placed(new THREE.BoxGeometry(2.2, 0.1, 0.45), st.x - 1.4, G + 0.62, st.z), mats.wood);
+  batch.add(placed(new THREE.BoxGeometry(2.2, 0.5, 0.1), st.x - 1.4, G + 0.95, st.z - 0.22), mats.wood);
+  batch.add(placed(new THREE.CylinderGeometry(0.09, 0.11, 2.8, 8), st.x + 2.8, G + 1.55, st.z), mats.iron);
+  batch.add(placed(new THREE.SphereGeometry(0.18, 10, 8), st.x + 2.8, G + 3.05, st.z), mats.warmGlow, false);
+  batch.add(placed(new THREE.BoxGeometry(0.16, 2.6, 0.16), st.x + 2.4, G + 1.5, st.z), mats.iron);
+  batch.add(placed(new THREE.BoxGeometry(2.0, 0.85, 0.12), st.x + 2.4, G + 2.85, st.z), mats.gold);
+  // Festive wreath on platform lamp
+  batch.add(placed(new THREE.TorusGeometry(0.28, 0.07, 6, 14), st.x + 2.8, G + 2.35, st.z + 0.12), mats.pine, false);
+  batch.add(placed(new THREE.BoxGeometry(0.14, 0.14, 0.08), st.x + 2.8, G + 2.1, st.z + 0.12), mats.red, false);
+
+  // Crossing post with candy-cane + lantern on the west arc
+  const cross = ellipsePoint(0.5, cx, cz, rx + 1.8, rz);
+  batch.add(placed(new THREE.BoxGeometry(0.16, 2.4, 0.16), cross.x, G + 1.2, cross.z), mats.candy);
+  batch.add(placed(new THREE.BoxGeometry(1.4, 0.12, 0.12), cross.x, G + 2.35, cross.z, cross.yaw), mats.iron);
+  batch.add(placed(new THREE.SphereGeometry(0.14, 8, 6), cross.x, G + 2.55, cross.z), mats.warmGlow, false);
+
+  const sign = makeSignMat('ADVENT EXPRESS', 'ALL ABOARD', '#5c1218', '#f0c552');
+  addObb(st.x, st.z, 3.6, 1.3, st.yaw, G, G + 1.4);
+  return { station: st, signMat: sign, crossing: cross };
+}
+
+function makeSpokedWheel(mats, r, thick = 0.12) {
+  const g = new THREE.Group();
+  // Tire as a thin torus rim so the open spoke face reads clearly from the side
+  const rim = new THREE.Mesh(new THREE.TorusGeometry(r * 0.9, r * 0.1, 8, 24), mats.steelBright);
+  rim.rotation.y = Math.PI / 2;
+  g.add(rim);
+  // Thin tread ring
+  const tread = new THREE.Mesh(new THREE.TorusGeometry(r * 0.98, r * 0.045, 6, 24), mats.locoBlack);
+  tread.rotation.y = Math.PI / 2;
+  g.add(tread);
+  // Red hub + brass axle cap
+  const hub = new THREE.Mesh(new THREE.CylinderGeometry(r * 0.3, r * 0.3, thick + 0.06, 12), mats.hubRed);
+  hub.rotation.z = Math.PI / 2;
+  g.add(hub);
+  const cap = new THREE.Mesh(new THREE.CylinderGeometry(r * 0.13, r * 0.13, thick + 0.1, 8), mats.brass);
+  cap.rotation.z = Math.PI / 2;
+  g.add(cap);
+  // Spokes (radial bars; stick proud of hub face)
+  for (let i = 0; i < 12; i++) {
+    const a = (i / 12) * Math.PI * 2;
+    const spoke = new THREE.Mesh(new THREE.BoxGeometry(thick * 0.55, r * 0.07, r * 1.55), mats.steelBright);
+    spoke.position.set(thick * 0.12, Math.sin(a) * r * 0.4, Math.cos(a) * r * 0.4);
+    spoke.rotation.x = a;
+    g.add(spoke);
+  }
+  // Counterweight
+  const cw = new THREE.Mesh(new THREE.BoxGeometry(thick * 0.7, r * 0.36, r * 0.48), mats.locoBlack);
+  cw.position.set(thick * 0.2, 0, r * 0.4);
+  g.add(cw);
+  // Crank pin for connecting rods
+  const pin = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, thick + 0.14, 8), mats.brass);
+  pin.rotation.z = Math.PI / 2;
+  pin.position.set(thick * 0.28, 0, r * 0.55);
+  pin.name = 'crankPin';
+  g.add(pin);
+  g.userData.crankR = r * 0.55;
+  return g;
+}
+
+function addGarlandRow(parent, mats, z, y, halfW, count = 9) {
+  for (let i = 0; i < count; i++) {
+    const f = i / (count - 1);
+    const x = -halfW + f * halfW * 2;
+    const pine = new THREE.Mesh(new THREE.SphereGeometry(0.07, 6, 5), mats.pine);
+    pine.position.set(x, y, z);
+    parent.add(pine);
+    const bulb = new THREE.Mesh(new THREE.SphereGeometry(0.045, 5, 4), mats.twinkle[i % 4]);
+    bulb.position.set(x, y - 0.08, z + 0.04);
+    parent.add(bulb);
+  }
 }
 
 function makeTrainCar(mats, kind) {
@@ -1265,103 +1453,333 @@ function makeTrainCar(mats, kind) {
   };
 
   const wheels = [];
-  const addWheel = (x, z, r = 0.28) => {
-    const w = add(new THREE.CylinderGeometry(r, r, 0.14, 14), mats.locoBlack, x, r, z, 0, 0, Math.PI / 2);
+  const driveWheels = [];
+  const addBogieWheel = (x, z, r = 0.22) => {
+    const w = makeSpokedWheel(mats, r, 0.1);
+    w.position.set(x, r, z);
+    g.add(w);
     wheels.push(w);
-    add(new THREE.CylinderGeometry(r * 0.35, r * 0.35, 0.16, 8), mats.gold, x, r, z, 0, 0, Math.PI / 2, false);
+    return w;
   };
 
   if (kind === 'loco') {
-    // Frame + boiler + smokebox
-    add(new THREE.BoxGeometry(1.1, 0.22, 3.6), mats.locoBlack, 0, 0.42, 0);
-    add(new THREE.CylinderGeometry(0.48, 0.52, 2.4, 16), mats.locoRed, 0, 0.95, -0.15, Math.PI / 2);
-    add(new THREE.CylinderGeometry(0.5, 0.5, 0.55, 16), mats.locoBlack, 0, 0.95, 1.25, Math.PI / 2);
-    // Cowcatcher
-    const catcher = new THREE.ConeGeometry(0.55, 0.7, 4);
-    add(catcher, mats.gold, 0, 0.45, 1.95, -Math.PI / 2, Math.PI / 4, 0);
-    // Smokestack + headlight + cab
-    add(new THREE.CylinderGeometry(0.16, 0.22, 0.7, 10), mats.locoBlack, 0, 1.55, 0.85);
-    add(new THREE.CylinderGeometry(0.26, 0.22, 0.12, 10), mats.gold, 0, 1.92, 0.85);
-    const head = add(new THREE.SphereGeometry(0.16, 10, 8), mats.warmGlow, 0, 1.05, 1.62, 0, 0, 0, false);
-    head.name = 'headlight';
-    add(new THREE.BoxGeometry(1.05, 1.05, 1.05), mats.locoRed, 0, 1.15, -1.35);
-    add(new THREE.BoxGeometry(1.15, 0.12, 1.15), mats.snow, 0, 1.72, -1.35, 0, 0, 0, false);
-    // Cab windows
-    add(new THREE.BoxGeometry(0.9, 0.42, 0.08), mats.winGlow, 0, 1.35, -0.82, 0, 0, 0, false);
-    add(new THREE.BoxGeometry(0.08, 0.42, 0.7), mats.winGlow, 0.54, 1.35, -1.35, 0, 0, 0, false);
-    add(new THREE.BoxGeometry(0.08, 0.42, 0.7), mats.winGlow, -0.54, 1.35, -1.35, 0, 0, 0, false);
-    // Domes + bell
-    add(new THREE.SphereGeometry(0.18, 10, 8), mats.gold, 0, 1.45, 0.15);
-    add(new THREE.SphereGeometry(0.14, 8, 6), mats.gold, 0, 1.38, -0.55);
-    addWheel(-0.42, 1.1, 0.26);
-    addWheel(0.42, 1.1, 0.26);
-    addWheel(-0.42, 0.15, 0.32);
-    addWheel(0.42, 0.15, 0.32);
-    addWheel(-0.42, -0.85, 0.32);
-    addWheel(0.42, -0.85, 0.32);
-    addWheel(-0.42, -1.55, 0.26);
-    addWheel(0.42, -1.55, 0.26);
-  } else if (kind === 'coach') {
-    add(new THREE.BoxGeometry(1.15, 0.2, 2.6), mats.woodDark, 0, 0.4, 0);
-    add(new THREE.BoxGeometry(1.2, 1.15, 2.55), mats.cream, 0, 1.05, 0);
-    add(new THREE.BoxGeometry(1.28, 0.14, 2.65), mats.redVelvet, 0, 1.68, 0);
-    add(new THREE.BoxGeometry(1.32, 0.1, 2.7), mats.snow, 0, 1.78, 0, 0, 0, 0, false);
-    for (const side of [-1, 1]) {
-      for (let i = -1; i <= 1; i++) {
-        add(new THREE.BoxGeometry(0.06, 0.42, 0.48), mats.winGlow, side * 0.62, 1.15, i * 0.7, 0, 0, 0, false);
+    // Frame / running gear bed
+    add(new THREE.BoxGeometry(1.15, 0.2, 4.05), mats.locoBlack, 0, 0.38, -0.05);
+    add(new THREE.BoxGeometry(1.25, 0.08, 4.1), mats.steelBright, 0, 0.5, -0.05, 0, 0, 0, false);
+    // Buffer beam + cowcatcher (slatted wood/iron)
+    add(new THREE.BoxGeometry(1.35, 0.28, 0.18), mats.woodDark, 0, 0.48, 2.15);
+    add(new THREE.BoxGeometry(0.2, 0.18, 0.12), mats.brass, -0.55, 0.5, 2.28, 0, 0, 0, false);
+    add(new THREE.BoxGeometry(0.2, 0.18, 0.12), mats.brass, 0.55, 0.5, 2.28, 0, 0, 0, false);
+    for (let i = -3; i <= 3; i++) {
+      add(new THREE.BoxGeometry(0.05, 0.55, 0.55), mats.steelBright, i * 0.16, 0.28, 2.42, 0.55, 0, 0);
+    }
+    add(new THREE.BoxGeometry(1.1, 0.05, 0.55), mats.iron, 0, 0.08, 2.45);
+
+    // Boiler + rivet rings + brass bands
+    add(new THREE.CylinderGeometry(0.5, 0.52, 2.55, 20), mats.locoRed, 0, 1.02, -0.05, Math.PI / 2);
+    for (const bz of [-0.95, -0.35, 0.25, 0.85]) {
+      add(new THREE.TorusGeometry(0.53, 0.035, 6, 20), mats.boilerBand, 0, 1.02, bz, Math.PI / 2, 0, 0, false);
+    }
+    // Rivet rows along boiler
+    for (let i = 0; i < 12; i++) {
+      const a = (i / 12) * Math.PI * 2;
+      for (const bz of [-0.7, 0, 0.7]) {
+        add(new THREE.SphereGeometry(0.03, 5, 4), mats.steelBright,
+          Math.sin(a) * 0.52, 1.02 + Math.cos(a) * 0.52, bz, 0, 0, 0, false);
       }
     }
-    // Festive garland along eaves
-    for (let i = -4; i <= 4; i++) {
-      add(new THREE.SphereGeometry(0.07, 6, 5), mats.pine, (i / 4) * 0.5, 1.62, 1.25, 0, 0, 0, false);
-      add(new THREE.SphereGeometry(0.05, 5, 4), mats.twinkle[(i + 4) % 4], (i / 4) * 0.5, 1.52, 1.3, 0, 0, 0, false);
+    // Smokebox
+    add(new THREE.CylinderGeometry(0.52, 0.52, 0.7, 20), mats.locoBlack, 0, 1.02, 1.45, Math.PI / 2);
+    // Smokebox door + bolts + number plate
+    add(new THREE.CylinderGeometry(0.48, 0.48, 0.08, 18), mats.locoBlack, 0, 1.02, 1.82, Math.PI / 2);
+    for (let i = 0; i < 10; i++) {
+      const a = (i / 10) * Math.PI * 2;
+      add(new THREE.SphereGeometry(0.035, 5, 4), mats.brass,
+        Math.sin(a) * 0.4, 1.02 + Math.cos(a) * 0.4, 1.88, 0, 0, 0, false);
     }
-    addWheel(-0.45, 0.85, 0.24);
-    addWheel(0.45, 0.85, 0.24);
-    addWheel(-0.45, -0.85, 0.24);
-    addWheel(0.45, -0.85, 0.24);
-  } else if (kind === 'flat') {
-    add(new THREE.BoxGeometry(1.15, 0.18, 2.3), mats.woodDark, 0, 0.42, 0);
-    // Wrapped gifts + mini tree
-    add(new THREE.BoxGeometry(0.55, 0.45, 0.55), mats.red, -0.25, 0.75, 0.35);
-    add(new THREE.BoxGeometry(0.4, 0.55, 0.4), mats.green, 0.3, 0.8, -0.2);
-    add(new THREE.BoxGeometry(0.35, 0.35, 0.35), mats.gold, -0.15, 0.7, -0.55);
-    add(new THREE.ConeGeometry(0.35, 0.85, 8), mats.pine, 0.15, 1.05, 0.55);
-    add(new THREE.ConeGeometry(0.22, 0.35, 8), mats.snow, 0.15, 1.35, 0.55, 0, 0, 0, false);
-    add(new THREE.OctahedronGeometry(0.1, 0), mats.starGold, 0.15, 1.55, 0.55, 0, 0, 0, false);
-    addWheel(-0.42, 0.7, 0.22);
-    addWheel(0.42, 0.7, 0.22);
-    addWheel(-0.42, -0.7, 0.22);
-    addWheel(0.42, -0.7, 0.22);
-  } else {
-    // Caboose
-    add(new THREE.BoxGeometry(1.15, 0.2, 2.1), mats.woodDark, 0, 0.4, 0);
-    add(new THREE.BoxGeometry(1.2, 1.05, 2.05), mats.cabooseRed, 0, 1.0, 0);
-    add(new THREE.BoxGeometry(0.85, 0.7, 0.85), mats.cabooseRed, 0, 1.7, 0);
-    add(new THREE.BoxGeometry(1.28, 0.1, 2.15), mats.snow, 0, 1.58, 0, 0, 0, 0, false);
-    add(new THREE.BoxGeometry(0.95, 0.08, 0.95), mats.snow, 0, 2.08, 0, 0, 0, 0, false);
-    add(new THREE.BoxGeometry(0.55, 0.35, 0.08), mats.winGlow, 0, 1.75, 0.44, 0, 0, 0, false);
+    const plateMat = makeNumberPlateMat('12');
+    const plate = add(new THREE.CircleGeometry(0.22, 20), plateMat, 0, 1.02, 1.9, 0, 0, 0, false);
+    plate.rotation.y = Math.PI;
+    // Festive wreath + red bow on smokebox (modest size so it doesn't swallow the nose)
+    add(new THREE.TorusGeometry(0.2, 0.045, 6, 14), mats.pine, 0, 0.78, 1.96, 0, 0, 0, false);
+    add(new THREE.BoxGeometry(0.1, 0.09, 0.06), mats.red, 0, 0.58, 1.97, 0, 0, 0, false);
+    add(new THREE.BoxGeometry(0.06, 0.12, 0.05), mats.red, 0, 0.5, 1.97, 0, 0, 0, false);
+
+    // Flared smokestack with brass lip
+    add(new THREE.CylinderGeometry(0.14, 0.2, 0.85, 12), mats.locoBlack, 0, 1.7, 1.25);
+    add(new THREE.CylinderGeometry(0.32, 0.18, 0.18, 12), mats.locoBlack, 0, 2.18, 1.25);
+    add(new THREE.TorusGeometry(0.3, 0.04, 6, 14), mats.brass, 0, 2.28, 1.25, Math.PI / 2, 0, 0, false);
+
+    // Steam dome + sand dome
+    add(new THREE.SphereGeometry(0.22, 12, 10), mats.brass, 0, 1.58, 0.15);
+    add(new THREE.CylinderGeometry(0.12, 0.16, 0.12, 10), mats.brass, 0, 1.72, 0.15, 0, 0, 0, false);
+    add(new THREE.SphereGeometry(0.16, 10, 8), mats.locoBlack, 0, 1.5, -0.55);
+    add(new THREE.CylinderGeometry(0.08, 0.12, 0.1, 8), mats.locoBlack, 0, 1.62, -0.55);
+
+    // Brass bell in yoke
+    add(new THREE.BoxGeometry(0.08, 0.28, 0.08), mats.brass, -0.16, 1.72, 0.55, 0, 0, 0, false);
+    add(new THREE.BoxGeometry(0.08, 0.28, 0.08), mats.brass, 0.16, 1.72, 0.55, 0, 0, 0, false);
+    add(new THREE.BoxGeometry(0.4, 0.06, 0.08), mats.brass, 0, 1.86, 0.55, 0, 0, 0, false);
+    add(new THREE.SphereGeometry(0.12, 10, 8), mats.brass, 0, 1.68, 0.55);
+    add(new THREE.CylinderGeometry(0.04, 0.05, 0.1, 6), mats.brass, 0, 1.56, 0.55);
+
+    // Ornate brass headlamp + glowing lens + warm cone light
+    add(new THREE.CylinderGeometry(0.14, 0.16, 0.22, 12), mats.brass, 0, 1.15, 1.78, Math.PI / 2);
+    add(new THREE.SphereGeometry(0.12, 12, 10), mats.warmGlow, 0, 1.15, 1.92, 0, 0, 0, false);
+    add(new THREE.TorusGeometry(0.13, 0.025, 6, 12), mats.brass, 0, 1.15, 1.92, 0, 0, 0, false);
+    const headSpot = new THREE.SpotLight(0xffd9a0, 12, 18, 0.45, 0.55, 1.2);
+    headSpot.position.set(0, 1.15, 1.95);
+    headSpot.target.position.set(0, 0.6, 6);
+    g.add(headSpot);
+    g.add(headSpot.target);
+    g.userData.headlight = headSpot;
+
+    // Side running boards + brass handrails
     for (const side of [-1, 1]) {
-      add(new THREE.BoxGeometry(0.06, 0.38, 0.4), mats.winGlow, side * 0.62, 1.1, 0.35, 0, 0, 0, false);
-      add(new THREE.BoxGeometry(0.06, 0.38, 0.4), mats.winGlow, side * 0.62, 1.1, -0.35, 0, 0, 0, false);
+      add(new THREE.BoxGeometry(0.22, 0.05, 2.6), mats.wood, side * 0.62, 0.72, 0.1);
+      add(new THREE.CylinderGeometry(0.025, 0.025, 2.5, 6), mats.brass, side * 0.72, 1.05, 0.1, Math.PI / 2, 0, 0, false);
+      for (const z of [-0.9, 0.1, 1.1]) {
+        add(new THREE.CylinderGeometry(0.02, 0.02, 0.35, 5), mats.brass, side * 0.72, 0.88, z, 0, 0, 0, false);
+      }
     }
-    addWheel(-0.42, 0.65, 0.24);
-    addWheel(0.42, 0.65, 0.24);
-    addWheel(-0.42, -0.65, 0.24);
-    addWheel(0.42, -0.65, 0.24);
+    addGarlandRow(g, mats, 0.55, 0.78, 0.55, 7);
+    addGarlandRow(g, mats, -0.55, 0.78, 0.55, 7);
+
+    // Steam cylinders (front)
+    add(new THREE.CylinderGeometry(0.17, 0.17, 0.75, 12), mats.steelBright, -0.58, 0.58, 1.58, Math.PI / 2);
+    add(new THREE.CylinderGeometry(0.17, 0.17, 0.75, 12), mats.steelBright, 0.58, 0.58, 1.58, Math.PI / 2);
+    add(new THREE.CylinderGeometry(0.18, 0.18, 0.09, 10), mats.brass, -0.58, 0.58, 1.98, Math.PI / 2, 0, 0, false);
+    add(new THREE.CylinderGeometry(0.18, 0.18, 0.09, 10), mats.brass, 0.58, 0.58, 1.98, Math.PI / 2, 0, 0, false);
+
+    // Cab with pitched snow-dusted roof + framed glowing windows
+    add(new THREE.BoxGeometry(1.2, 1.15, 1.15), mats.locoRed, 0, 1.18, -1.55);
+    add(new THREE.BoxGeometry(1.28, 0.1, 1.25), mats.woodDark, 0, 1.78, -1.55);
+    // Pitched roof
+    add(new THREE.BoxGeometry(1.35, 0.08, 0.75), mats.locoBlack, 0, 1.95, -1.55, 0, 0, 0.35);
+    add(new THREE.BoxGeometry(1.35, 0.08, 0.75), mats.locoBlack, 0, 1.95, -1.55, 0, 0, -0.35);
+    add(new THREE.BoxGeometry(1.4, 0.08, 1.3), mats.snow, 0, 2.08, -1.55, 0, 0, 0, false);
+    // Window frames + panes
+    add(new THREE.BoxGeometry(0.95, 0.5, 0.06), mats.woodDark, 0, 1.35, -0.96);
+    add(new THREE.BoxGeometry(0.82, 0.4, 0.05), mats.winGlow, 0, 1.35, -0.92, 0, 0, 0, false);
+    for (const side of [-1, 1]) {
+      add(new THREE.BoxGeometry(0.06, 0.5, 0.75), mats.woodDark, side * 0.62, 1.35, -1.55);
+      add(new THREE.BoxGeometry(0.05, 0.4, 0.62), mats.winGlow, side * 0.64, 1.35, -1.55, 0, 0, 0, false);
+    }
+    // Brass whistle
+    add(new THREE.CylinderGeometry(0.04, 0.05, 0.28, 8), mats.brass, 0.28, 1.95, -1.1);
+    add(new THREE.CylinderGeometry(0.06, 0.04, 0.1, 8), mats.brass, 0.28, 2.12, -1.1);
+
+    // Driving wheels (large) + lead/trail trucks
+    const driveZs = [0.2, -0.75];
+    for (const side of [-1, 1]) {
+      for (const z of driveZs) {
+        const w = makeSpokedWheel(mats, 0.44, 0.16);
+        w.position.set(side * 0.58, 0.44, z);
+        g.add(w);
+        wheels.push(w);
+        driveWheels.push(w);
+      }
+      // Lead truck
+      const lead = makeSpokedWheel(mats, 0.26, 0.11);
+      lead.position.set(side * 0.52, 0.26, 1.4);
+      g.add(lead);
+      wheels.push(lead);
+      // Trailing under cab
+      const trail = makeSpokedWheel(mats, 0.28, 0.11);
+      trail.position.set(side * 0.52, 0.28, -1.9);
+      g.add(trail);
+      wheels.push(trail);
+    }
+
+    // Animated connecting rods + crossheads (both sides)
+    const rodGear = [];
+    for (const side of [-1, 1]) {
+      const sx = side * 0.74;
+      const crosshead = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.12, 0.18), mats.steelBright);
+      crosshead.position.set(sx, 0.58, 1.28);
+      g.add(crosshead);
+      const mainRod = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.09, 1.05), mats.steelBright);
+      mainRod.position.set(sx, 0.5, 0.55);
+      g.add(mainRod);
+      const sideRod = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.08, 0.95), mats.brass);
+      sideRod.position.set(sx, 0.46, -0.28);
+      g.add(sideRod);
+      const piston = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.055, 0.38, 8), mats.steelBright);
+      piston.rotation.x = Math.PI / 2;
+      piston.position.set(sx, 0.58, 1.48);
+      g.add(piston);
+      rodGear.push({
+        side,
+        crosshead,
+        mainRod,
+        sideRod,
+        piston,
+        driveZ0: driveZs[0],
+        driveZ1: driveZs[1],
+        crankR: 0.26,
+        crossBaseZ: 1.28,
+        driveY: 0.44,
+      });
+    }
+    g.userData.rodGear = rodGear;
+    g.userData.stackLocal = new THREE.Vector3(0, 2.35, 1.25);
+  } else if (kind === 'tender') {
+    add(new THREE.BoxGeometry(1.2, 0.22, 2.4), mats.locoBlack, 0, 0.4, 0);
+    add(new THREE.BoxGeometry(1.25, 1.0, 2.35), mats.locoBlack, 0, 1.0, 0);
+    // Gold pinstripe trim
+    add(new THREE.BoxGeometry(1.28, 0.04, 2.38), mats.brass, 0, 0.55, 0, 0, 0, 0, false);
+    add(new THREE.BoxGeometry(1.28, 0.04, 2.38), mats.brass, 0, 1.45, 0, 0, 0, 0, false);
+    // Side lettering boards
+    for (const side of [-1, 1]) {
+      const board = add(new THREE.BoxGeometry(0.04, 0.55, 1.9), mats.tenderLetter, side * 0.64, 1.0, 0, 0, 0, 0, false);
+      if (side < 0) board.rotation.y = Math.PI;
+    }
+    // Heaped coal
+    add(new THREE.SphereGeometry(0.55, 10, 8), mats.coalHeap, 0, 1.55, 0.15, 0, 0, 0, false).scale.set(1.4, 0.7, 1.6);
+    add(new THREE.SphereGeometry(0.35, 8, 6), mats.coalHeap, 0.2, 1.65, -0.4, 0, 0, 0, false);
+    add(new THREE.SphereGeometry(0.3, 8, 6), mats.coalHeap, -0.25, 1.6, -0.2, 0, 0, 0, false);
+    // Rear ladder + coupler
+    add(new THREE.BoxGeometry(0.35, 1.1, 0.06), mats.steelBright, 0.35, 1.0, -1.25);
+    for (let i = 0; i < 5; i++) {
+      add(new THREE.BoxGeometry(0.35, 0.04, 0.08), mats.steelBright, 0.35, 0.55 + i * 0.2, -1.22, 0, 0, 0, false);
+    }
+    add(new THREE.BoxGeometry(0.2, 0.15, 0.35), mats.iron, 0, 0.55, -1.35);
+    add(new THREE.CylinderGeometry(0.06, 0.06, 0.25, 8), mats.brass, 0, 0.55, -1.55, Math.PI / 2, 0, 0, false);
+    // Bogie trucks
+    for (const z of [0.7, -0.7]) {
+      add(new THREE.BoxGeometry(1.05, 0.12, 0.55), mats.iron, 0, 0.28, z);
+      addBogieWheel(-0.45, z + 0.15, 0.22);
+      addBogieWheel(0.45, z + 0.15, 0.22);
+      addBogieWheel(-0.45, z - 0.15, 0.22);
+      addBogieWheel(0.45, z - 0.15, 0.22);
+    }
+    addGarlandRow(g, mats, 1.2, 1.48, 0.5, 6);
+  } else if (kind === 'coach') {
+    add(new THREE.BoxGeometry(1.2, 0.2, 3.1), mats.woodDark, 0, 0.38, 0);
+    // Paneled body
+    add(new THREE.BoxGeometry(1.28, 1.2, 2.7), mats.coachPanel, 0, 1.1, 0);
+    // Clerestory roof + snow cap
+    add(new THREE.BoxGeometry(1.05, 0.35, 2.5), mats.redVelvet, 0, 1.85, 0);
+    add(new THREE.BoxGeometry(1.38, 0.1, 2.85), mats.locoBlack, 0, 1.72, 0);
+    add(new THREE.BoxGeometry(1.42, 0.1, 2.95), mats.snow, 0, 2.05, 0, 0, 0, 0, false);
+    add(new THREE.BoxGeometry(1.1, 0.08, 2.55), mats.snow, 0, 2.18, 0, 0, 0, 0, false);
+    // Gold pinstripe rails
+    add(new THREE.BoxGeometry(1.3, 0.03, 2.72), mats.brass, 0, 0.62, 0, 0, 0, 0, false);
+    add(new THREE.BoxGeometry(1.3, 0.03, 2.72), mats.brass, 0, 1.55, 0, 0, 0, 0, false);
+    // Arched framed glowing windows
+    for (const side of [-1, 1]) {
+      for (let i = -1; i <= 1; i++) {
+        add(new THREE.BoxGeometry(0.05, 0.55, 0.55), mats.woodDark, side * 0.66, 1.15, i * 0.75);
+        add(new THREE.BoxGeometry(0.04, 0.42, 0.42), mats.winGlow, side * 0.68, 1.12, i * 0.75, 0, 0, 0, false);
+        // Arch top
+        add(new THREE.SphereGeometry(0.22, 8, 6), mats.winGlow, side * 0.68, 1.38, i * 0.75, 0, 0, 0, false)
+          .scale.set(0.2, 0.55, 1);
+      }
+    }
+    // End platforms with brass railings + hanging lanterns
+    for (const ez of [-1.55, 1.55]) {
+      add(new THREE.BoxGeometry(1.15, 0.08, 0.45), mats.wood, 0, 0.55, ez);
+      for (const side of [-1, 1]) {
+        add(new THREE.CylinderGeometry(0.025, 0.025, 0.7, 6), mats.brass, side * 0.5, 0.9, ez, 0, 0, 0, false);
+      }
+      add(new THREE.CylinderGeometry(0.02, 0.02, 1.05, 6), mats.brass, 0, 1.22, ez, 0, 0, Math.PI / 2, false);
+      add(new THREE.SphereGeometry(0.09, 8, 6), mats.warmGlow, 0, 1.15, ez, 0, 0, 0, false);
+      add(new THREE.BoxGeometry(0.15, 0.12, 0.2), mats.iron, 0, 0.5, ez + Math.sign(ez) * 0.28);
+    }
+    // Wreaths on ends + eave garlands
+    add(new THREE.TorusGeometry(0.18, 0.05, 6, 12), mats.pine, 0, 1.35, 1.38, 0, 0, 0, false);
+    add(new THREE.TorusGeometry(0.18, 0.05, 6, 12), mats.pine, 0, 1.35, -1.38, 0, 0, 0, false);
+    addGarlandRow(g, mats, 0, 1.68, 1.15, 11);
+    // Bogies
+    for (const z of [0.95, -0.95]) {
+      add(new THREE.BoxGeometry(1.05, 0.1, 0.5), mats.iron, 0, 0.26, z);
+      addBogieWheel(-0.48, z + 0.12, 0.22);
+      addBogieWheel(0.48, z + 0.12, 0.22);
+      addBogieWheel(-0.48, z - 0.12, 0.22);
+      addBogieWheel(0.48, z - 0.12, 0.22);
+    }
+  } else if (kind === 'flat') {
+    add(new THREE.BoxGeometry(1.25, 0.18, 2.5), mats.woodDark, 0, 0.42, 0);
+    // Stake sides
+    for (const side of [-1, 1]) {
+      for (let i = -3; i <= 3; i++) {
+        add(new THREE.BoxGeometry(0.06, 0.55, 0.06), mats.wood, side * 0.58, 0.72, i * 0.32);
+      }
+      add(new THREE.BoxGeometry(0.05, 0.05, 2.3), mats.wood, side * 0.58, 0.98, 0);
+    }
+    // Ribboned presents
+    const gifts = [
+      [mats.red, -0.25, 0.78, 0.45, 0.5, 0.45, 0.5],
+      [mats.green, 0.28, 0.85, -0.15, 0.4, 0.55, 0.4],
+      [mats.blue, -0.15, 0.72, -0.55, 0.35, 0.35, 0.35],
+      [mats.gold, 0.2, 0.7, 0.55, 0.3, 0.3, 0.3],
+    ];
+    for (const [mat, x, y, z, sx, sy, sz] of gifts) {
+      add(new THREE.BoxGeometry(sx, sy, sz), mat, x, y, z);
+      add(new THREE.BoxGeometry(sx * 0.15, sy + 0.02, sz + 0.02), mats.brass, x, y, z, 0, 0, 0, false);
+      add(new THREE.BoxGeometry(sx + 0.02, sy + 0.02, sz * 0.15), mats.brass, x, y, z, 0, 0, 0, false);
+    }
+    // Lit mini tree
+    add(new THREE.CylinderGeometry(0.05, 0.07, 0.25, 6), mats.woodDark, 0.05, 0.65, 0.05);
+    add(new THREE.ConeGeometry(0.38, 0.7, 8), mats.pine, 0.05, 1.05, 0.05);
+    add(new THREE.ConeGeometry(0.28, 0.5, 8), mats.pine, 0.05, 1.35, 0.05);
+    add(new THREE.ConeGeometry(0.2, 0.3, 8), mats.snow, 0.05, 1.55, 0.05, 0, 0, 0, false);
+    add(new THREE.OctahedronGeometry(0.1, 0), mats.starGold, 0.05, 1.72, 0.05, 0, 0, 0, false);
+    for (let i = 0; i < 8; i++) {
+      const a = (i / 8) * Math.PI * 2;
+      add(new THREE.SphereGeometry(0.05, 5, 4), mats.twinkle[i % 4],
+        0.05 + Math.cos(a) * 0.22, 1.15 + (i % 3) * 0.12, 0.05 + Math.sin(a) * 0.22, 0, 0, 0, false);
+    }
+    for (const z of [0.75, -0.75]) {
+      add(new THREE.BoxGeometry(1.05, 0.1, 0.45), mats.iron, 0, 0.26, z);
+      addBogieWheel(-0.48, z, 0.22);
+      addBogieWheel(0.48, z, 0.22);
+    }
+  } else {
+    // Cupola caboose
+    add(new THREE.BoxGeometry(1.2, 0.2, 2.4), mats.woodDark, 0, 0.38, 0);
+    add(new THREE.BoxGeometry(1.28, 1.15, 2.3), mats.cabooseRed, 0, 1.08, 0);
+    // Cupola
+    add(new THREE.BoxGeometry(0.95, 0.75, 0.95), mats.cabooseRed, 0, 1.9, 0);
+    add(new THREE.BoxGeometry(1.35, 0.1, 2.4), mats.snow, 0, 1.7, 0, 0, 0, 0, false);
+    add(new THREE.BoxGeometry(1.05, 0.1, 1.05), mats.snow, 0, 2.32, 0, 0, 0, 0, false);
+    add(new THREE.BoxGeometry(1.3, 0.04, 2.32), mats.brass, 0, 0.6, 0, 0, 0, 0, false);
+    // Upper + lower glowing windows
+    add(new THREE.BoxGeometry(0.55, 0.35, 0.06), mats.winGlow, 0, 2.0, 0.5, 0, 0, 0, false);
+    add(new THREE.BoxGeometry(0.55, 0.35, 0.06), mats.winGlow, 0, 2.0, -0.5, 0, 0, 0, false);
+    for (const side of [-1, 1]) {
+      add(new THREE.BoxGeometry(0.05, 0.35, 0.45), mats.winGlow, side * 0.5, 2.0, 0, 0, 0, 0, false);
+      add(new THREE.BoxGeometry(0.05, 0.42, 0.48), mats.winGlow, side * 0.66, 1.15, 0.45, 0, 0, 0, false);
+      add(new THREE.BoxGeometry(0.05, 0.42, 0.48), mats.winGlow, side * 0.66, 1.15, -0.45, 0, 0, 0, false);
+    }
+    // End balcony + railings + tail marker lanterns
+    add(new THREE.BoxGeometry(1.15, 0.08, 0.45), mats.wood, 0, 0.55, -1.35);
+    for (const side of [-1, 1]) {
+      add(new THREE.CylinderGeometry(0.025, 0.025, 0.75, 6), mats.brass, side * 0.48, 0.95, -1.35);
+      add(new THREE.SphereGeometry(0.1, 8, 6), mats.warmGlow, side * 0.4, 1.35, -1.55, 0, 0, 0, false);
+      add(new THREE.BoxGeometry(0.12, 0.18, 0.12), mats.red, side * 0.4, 1.2, -1.55, 0, 0, 0, false);
+    }
+    add(new THREE.CylinderGeometry(0.02, 0.02, 1.0, 6), mats.brass, 0, 1.3, -1.35, 0, 0, Math.PI / 2, false);
+    add(new THREE.TorusGeometry(0.16, 0.045, 6, 12), mats.pine, 0, 1.4, -1.18, 0, 0, 0, false);
+    for (const z of [0.7, -0.55]) {
+      add(new THREE.BoxGeometry(1.05, 0.1, 0.45), mats.iron, 0, 0.26, z);
+      addBogieWheel(-0.48, z, 0.22);
+      addBogieWheel(0.48, z, 0.22);
+    }
   }
 
   g.userData.wheels = wheels;
+  g.userData.driveWheels = driveWheels;
   return g;
 }
 
 function buildFestiveTrain(parent, batch, mats) {
   const trackMeta = buildTrainTrack(batch, mats);
   // Station sign (non-batched for unique material)
-  const board = new THREE.Mesh(new THREE.BoxGeometry(1.8, 0.7, 0.12), [
+  const board = new THREE.Mesh(new THREE.BoxGeometry(2.0, 0.85, 0.12), [
     mats.gold, mats.gold, mats.gold, mats.gold, trackMeta.signMat, mats.woodDark,
   ]);
-  board.position.set(trackMeta.station.x + 2.4, G + 2.55, trackMeta.station.z);
+  board.position.set(trackMeta.station.x + 2.4, G + 2.85, trackMeta.station.z);
   board.rotation.y = trackMeta.station.yaw;
   parent.add(board);
 
@@ -1369,55 +1787,97 @@ function buildFestiveTrain(parent, batch, mats) {
   trainRoot.name = 'AdventExpress';
   parent.add(trainRoot);
 
-  const kinds = ['loco', 'coach', 'coach', 'flat', 'caboose'];
+  const kinds = ['loco', 'tender', 'coach', 'coach', 'flat', 'caboose'];
   const cars = kinds.map((k) => {
     const car = makeTrainCar(mats, k);
     trainRoot.add(car);
     return car;
   });
 
-  // Steam puff particles from the stack
+  // Richer steam puffs from the flared stack
   const steam = [];
-  const steamGeo = new THREE.SphereGeometry(0.18, 8, 6);
+  const steamGeo = new THREE.SphereGeometry(0.2, 10, 8);
   const steamMat = new THREE.MeshStandardMaterial({
-    color: 0xf2f6fa, transparent: true, opacity: 0.55, roughness: 1, depthWrite: false,
+    color: 0xf4f8fc, transparent: true, opacity: 0.6, roughness: 1, depthWrite: false,
   });
 
-  const carSpacing = 0.028; // fraction of loop
+  // Per-gap loop fractions so longer loco/tender don't overlap following cars
+  const gapAfter = [0.038, 0.028, 0.032, 0.032, 0.028, 0];
+  const carOffsets = [];
+  {
+    let acc = 0;
+    for (let i = 0; i < kinds.length; i++) {
+      carOffsets.push(acc);
+      acc += gapAfter[i];
+    }
+  }
   let t = 0;
-  const speed = 0.035; // loops per second
+  const speed = 0.032; // loops per second
+  const wheelSpin = Math.PI * 22;
 
-  function placeCars(time) {
+  function animateRods(loco, ang) {
+    const gear = loco.userData.rodGear;
+    if (!gear) return;
+    for (const r of gear) {
+      const crankZ = Math.sin(ang) * r.crankR;
+      const crankY = Math.cos(ang) * r.crankR;
+      // Crosshead slides along cylinder axis
+      const slide = Math.sin(ang) * 0.2;
+      r.crosshead.position.z = r.crossBaseZ + slide;
+      r.piston.position.z = r.crossBaseZ + 0.2 + slide * 0.5;
+      // Main rod from front drive crank to crosshead
+      const z0 = r.driveZ0 + crankZ;
+      const y0 = (r.driveY || 0.44) + crankY;
+      const z1 = r.crosshead.position.z;
+      const y1 = r.crosshead.position.y;
+      r.mainRod.position.set(r.side * 0.72, (y0 + y1) / 2, (z0 + z1) / 2);
+      r.mainRod.rotation.x = Math.atan2(y1 - y0, z1 - z0);
+      r.mainRod.scale.z = Math.max(0.35, Math.hypot(z1 - z0, y1 - y0) / 1.05);
+      // Side rod between drive wheels
+      const z2 = r.driveZ1 + crankZ;
+      const y2 = (r.driveY || 0.44) + crankY;
+      r.sideRod.position.set(r.side * 0.72, (y0 + y2) / 2, (z0 + z2) / 2);
+      r.sideRod.rotation.x = Math.atan2(y2 - y0, z2 - z0);
+      r.sideRod.scale.z = Math.max(0.35, Math.hypot(z2 - z0, y2 - y0) / 0.95);
+    }
+  }
+
+  function placeCars(time, night = false) {
+    const ang = time * wheelSpin;
     for (let i = 0; i < cars.length; i++) {
-      const ct = (time - i * carSpacing + 1) % 1;
+      const ct = (time - carOffsets[i] + 1) % 1;
       const p = ellipsePoint(ct, TRAIN.cx, TRAIN.cz, TRAIN.rx, TRAIN.rz);
       cars[i].position.set(p.x, G, p.z);
       cars[i].rotation.y = p.yaw;
       for (const w of cars[i].userData.wheels || []) {
-        w.rotation.x = time * Math.PI * 18;
+        w.rotation.x = ang;
       }
+      if (cars[i].userData.rodGear) animateRods(cars[i], ang);
+      const hl = cars[i].userData.headlight;
+      if (hl) hl.intensity = night ? 32 : 9;
     }
   }
   placeCars(0);
 
-  function update(dt, active) {
+  function update(dt, active, night = false) {
     if (!active) return;
     t = (t + dt * speed) % 1;
-    placeCars(t);
+    placeCars(t, night);
     // Steam puffs
-    if (Math.random() < dt * 8) {
+    if (Math.random() < dt * 10) {
       const loco = cars[0];
+      loco.updateMatrixWorld(true);
       const puff = new THREE.Mesh(steamGeo, steamMat.clone());
-      const stackLocal = new THREE.Vector3(0, 2.05, 0.85);
+      const stackLocal = (loco.userData.stackLocal || new THREE.Vector3(0, 2.35, 1.25)).clone();
       stackLocal.applyMatrix4(loco.matrixWorld);
       puff.position.copy(stackLocal);
       parent.add(puff);
       steam.push({
         mesh: puff,
-        life: 1.1,
-        vx: (Math.random() - 0.5) * 0.4,
-        vy: 1.2 + Math.random() * 0.8,
-        vz: (Math.random() - 0.5) * 0.4,
+        life: 1.35,
+        vx: (Math.random() - 0.5) * 0.5,
+        vy: 1.4 + Math.random() * 1.1,
+        vz: (Math.random() - 0.5) * 0.5,
       });
     }
     for (let i = steam.length - 1; i >= 0; i--) {
@@ -1426,8 +1886,8 @@ function buildFestiveTrain(parent, batch, mats) {
       s.mesh.position.x += s.vx * dt;
       s.mesh.position.y += s.vy * dt;
       s.mesh.position.z += s.vz * dt;
-      s.mesh.scale.setScalar(1 + (1.1 - s.life) * 1.4);
-      s.mesh.material.opacity = Math.max(0, s.life * 0.5);
+      s.mesh.scale.setScalar(1 + (1.35 - s.life) * 1.6);
+      s.mesh.material.opacity = Math.max(0, s.life * 0.45);
       if (s.life <= 0) {
         parent.remove(s.mesh);
         s.mesh.material.dispose();
@@ -1909,7 +2369,7 @@ export function buildChristmasVillage(scene) {
     snow.points.geometry.attributes.position.needsUpdate = true;
 
     // Advent Express + ice skaters
-    train.update(dt, true);
+    train.update(dt, true, nightMode);
     rink.update(dt, phase, true);
 
     // ---- Snowmen tracking & snowball throws whenever driving a car through the village ----
