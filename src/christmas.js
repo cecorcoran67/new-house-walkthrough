@@ -486,10 +486,44 @@ function makeMaterials() {
   const plasterRose = makePlasterWallMat(0xe2c4b4);
   plasterRose.map.repeat.set(1.6, 1.6);
 
+  // Polished rink ice + steel rails for the Advent Express
+  const ice = drawnMaterial(256, 256, (ctx, w, h) => {
+    ctx.fillStyle = '#d8eef8';
+    ctx.fillRect(0, 0, w, h);
+    const grad = ctx.createLinearGradient(0, 0, w, h);
+    grad.addColorStop(0, 'rgba(255,255,255,0.55)');
+    grad.addColorStop(0.45, 'rgba(180,220,240,0.2)');
+    grad.addColorStop(1, 'rgba(120,170,210,0.35)');
+    ctx.fillStyle = grad;
+    ctx.fillRect(0, 0, w, h);
+    ctx.strokeStyle = 'rgba(255,255,255,0.35)';
+    ctx.lineWidth = 1.5;
+    for (let i = 0; i < 18; i++) {
+      ctx.beginPath();
+      ctx.moveTo((i * 47) % w, 0);
+      ctx.lineTo(((i * 47) + 80) % w, h);
+      ctx.stroke();
+    }
+    ctx.strokeStyle = 'rgba(90,130,160,0.18)';
+    for (let i = 0; i < 10; i++) {
+      ctx.beginPath();
+      ctx.ellipse(40 + (i * 53) % w, 30 + (i * 71) % h, 28, 10, (i * 0.4), 0, Math.PI * 2);
+      ctx.stroke();
+    }
+  }, { material: { roughness: 0.12, metalness: 0.55, envMapIntensity: 1.2 } });
+  ice.map.repeat.set(3.2, 2.4);
+
+  const railSteel = colorMat(0x8a939e, 0.28, 0.85);
+  const sleeper = colorMat(0x4a321c, 0.88);
+  const locoRed = colorMat(0x8f1e24, 0.55, 0.15);
+  const locoBlack = colorMat(0x1a1c20, 0.55, 0.35);
+  const cabooseRed = colorMat(0xb0282f, 0.58);
+
   return {
     snow, icicle, pine, pineDark, wood, woodDark, red, redVelvet, green, gold, blue, cream, stone,
     shingle, fachwerk, doorMat, iron, carrot, coal, reindeerFur, antler, terra,
     brick, brickDark, plasterIvory, plasterRose,
+    ice, railSteel, sleeper, locoRed, locoBlack, cabooseRed,
     warmGlow, winGlow, shopWindows, bulbRed, bulbGreen, bulbBlue, starGold,
     candy, awning, ornamentMats,
     twinkle: [warmGlow, bulbRed, bulbGreen, bulbBlue],
@@ -1172,6 +1206,380 @@ function addFestiveGazebo(batch, mats, x, z) {
   addObb(x, z, R * 0.88, R * 0.88, 0, G, G + 4.5);
 }
 
+// ---- Festive Advent Express (north-lawn oval track) ---------------------------------------
+const TRAIN = { cx: 38, cz: 186, rx: 26, rz: 9.5 };
+
+function ellipsePoint(t, cx, cz, rx, rz) {
+  const a = t * Math.PI * 2;
+  return {
+    x: cx + Math.cos(a) * rx,
+    z: cz + Math.sin(a) * rz,
+    yaw: Math.atan2(-rx * Math.sin(a), rz * Math.cos(a)),
+  };
+}
+
+function buildTrainTrack(batch, mats) {
+  const { cx, cz, rx, rz } = TRAIN;
+  const N = 72;
+  for (let i = 0; i < N; i++) {
+    const t0 = i / N;
+    const t1 = (i + 1) / N;
+    const p0 = ellipsePoint(t0, cx, cz, rx, rz);
+    const p1 = ellipsePoint(t1, cx, cz, rx, rz);
+    const mx = (p0.x + p1.x) / 2;
+    const mz = (p0.z + p1.z) / 2;
+    const len = Math.hypot(p1.x - p0.x, p1.z - p0.z);
+    const ang = Math.atan2(-(p1.z - p0.z), p1.x - p0.x);
+    // Ballast bed + twin rails + wooden sleepers (ang is heading along +X of the segment box)
+    const nx = Math.sin(ang); // lateral in XZ for yaw-about-Y boxes
+    const nz = Math.cos(ang);
+    batch.add(placed(new THREE.BoxGeometry(len + 0.05, 0.08, 1.15), mx, G + 0.04, mz, ang), mats.stone, false);
+    batch.add(placed(new THREE.BoxGeometry(len + 0.02, 0.07, 0.08), mx + nx * 0.28, G + 0.12, mz + nz * 0.28, ang), mats.railSteel, false);
+    batch.add(placed(new THREE.BoxGeometry(len + 0.02, 0.07, 0.08), mx - nx * 0.28, G + 0.12, mz - nz * 0.28, ang), mats.railSteel, false);
+    batch.add(placed(new THREE.BoxGeometry(0.18, 0.06, 1.05), mx, G + 0.07, mz, ang), mats.sleeper, false);
+  }
+  // Tiny station platform + lamp + sign on the east of the oval
+  const st = ellipsePoint(0.0, cx, cz, rx + 2.4, rz);
+  batch.add(placed(new THREE.BoxGeometry(6.2, 0.22, 2.1), st.x, G + 0.11, st.z, st.yaw), mats.wood);
+  batch.add(placed(new THREE.BoxGeometry(6.3, 0.08, 2.2), st.x, G + 0.24, st.z, st.yaw), mats.snow, false);
+  batch.add(placed(new THREE.BoxGeometry(0.18, 2.4, 0.18), st.x + 2.4, G + 1.35, st.z), mats.iron);
+  batch.add(placed(new THREE.BoxGeometry(1.8, 0.7, 0.12), st.x + 2.4, G + 2.55, st.z), mats.gold);
+  const sign = makeSignMat('ADVENT EXPRESS', 'NORTH LAWN', '#5c1218', '#f0c552');
+  // Sign mesh added later as non-batched piece in buildFestiveTrain
+  addObb(st.x, st.z, 3.2, 1.2, st.yaw, G, G + 1.2);
+  return { station: st, signMat: sign };
+}
+
+function makeTrainCar(mats, kind) {
+  const g = new THREE.Group();
+  const add = (geo, mat, x, y, z, rx = 0, ry = 0, rz = 0, shadow = true) => {
+    const m = new THREE.Mesh(geo, mat);
+    m.position.set(x, y, z);
+    if (rx) m.rotation.x = rx;
+    if (ry) m.rotation.y = ry;
+    if (rz) m.rotation.z = rz;
+    m.castShadow = shadow;
+    m.receiveShadow = true;
+    g.add(m);
+    return m;
+  };
+
+  const wheels = [];
+  const addWheel = (x, z, r = 0.28) => {
+    const w = add(new THREE.CylinderGeometry(r, r, 0.14, 14), mats.locoBlack, x, r, z, 0, 0, Math.PI / 2);
+    wheels.push(w);
+    add(new THREE.CylinderGeometry(r * 0.35, r * 0.35, 0.16, 8), mats.gold, x, r, z, 0, 0, Math.PI / 2, false);
+  };
+
+  if (kind === 'loco') {
+    // Frame + boiler + smokebox
+    add(new THREE.BoxGeometry(1.1, 0.22, 3.6), mats.locoBlack, 0, 0.42, 0);
+    add(new THREE.CylinderGeometry(0.48, 0.52, 2.4, 16), mats.locoRed, 0, 0.95, -0.15, Math.PI / 2);
+    add(new THREE.CylinderGeometry(0.5, 0.5, 0.55, 16), mats.locoBlack, 0, 0.95, 1.25, Math.PI / 2);
+    // Cowcatcher
+    const catcher = new THREE.ConeGeometry(0.55, 0.7, 4);
+    add(catcher, mats.gold, 0, 0.45, 1.95, -Math.PI / 2, Math.PI / 4, 0);
+    // Smokestack + headlight + cab
+    add(new THREE.CylinderGeometry(0.16, 0.22, 0.7, 10), mats.locoBlack, 0, 1.55, 0.85);
+    add(new THREE.CylinderGeometry(0.26, 0.22, 0.12, 10), mats.gold, 0, 1.92, 0.85);
+    const head = add(new THREE.SphereGeometry(0.16, 10, 8), mats.warmGlow, 0, 1.05, 1.62, 0, 0, 0, false);
+    head.name = 'headlight';
+    add(new THREE.BoxGeometry(1.05, 1.05, 1.05), mats.locoRed, 0, 1.15, -1.35);
+    add(new THREE.BoxGeometry(1.15, 0.12, 1.15), mats.snow, 0, 1.72, -1.35, 0, 0, 0, false);
+    // Cab windows
+    add(new THREE.BoxGeometry(0.9, 0.42, 0.08), mats.winGlow, 0, 1.35, -0.82, 0, 0, 0, false);
+    add(new THREE.BoxGeometry(0.08, 0.42, 0.7), mats.winGlow, 0.54, 1.35, -1.35, 0, 0, 0, false);
+    add(new THREE.BoxGeometry(0.08, 0.42, 0.7), mats.winGlow, -0.54, 1.35, -1.35, 0, 0, 0, false);
+    // Domes + bell
+    add(new THREE.SphereGeometry(0.18, 10, 8), mats.gold, 0, 1.45, 0.15);
+    add(new THREE.SphereGeometry(0.14, 8, 6), mats.gold, 0, 1.38, -0.55);
+    addWheel(-0.42, 1.1, 0.26);
+    addWheel(0.42, 1.1, 0.26);
+    addWheel(-0.42, 0.15, 0.32);
+    addWheel(0.42, 0.15, 0.32);
+    addWheel(-0.42, -0.85, 0.32);
+    addWheel(0.42, -0.85, 0.32);
+    addWheel(-0.42, -1.55, 0.26);
+    addWheel(0.42, -1.55, 0.26);
+  } else if (kind === 'coach') {
+    add(new THREE.BoxGeometry(1.15, 0.2, 2.6), mats.woodDark, 0, 0.4, 0);
+    add(new THREE.BoxGeometry(1.2, 1.15, 2.55), mats.cream, 0, 1.05, 0);
+    add(new THREE.BoxGeometry(1.28, 0.14, 2.65), mats.redVelvet, 0, 1.68, 0);
+    add(new THREE.BoxGeometry(1.32, 0.1, 2.7), mats.snow, 0, 1.78, 0, 0, 0, 0, false);
+    for (const side of [-1, 1]) {
+      for (let i = -1; i <= 1; i++) {
+        add(new THREE.BoxGeometry(0.06, 0.42, 0.48), mats.winGlow, side * 0.62, 1.15, i * 0.7, 0, 0, 0, false);
+      }
+    }
+    // Festive garland along eaves
+    for (let i = -4; i <= 4; i++) {
+      add(new THREE.SphereGeometry(0.07, 6, 5), mats.pine, (i / 4) * 0.5, 1.62, 1.25, 0, 0, 0, false);
+      add(new THREE.SphereGeometry(0.05, 5, 4), mats.twinkle[(i + 4) % 4], (i / 4) * 0.5, 1.52, 1.3, 0, 0, 0, false);
+    }
+    addWheel(-0.45, 0.85, 0.24);
+    addWheel(0.45, 0.85, 0.24);
+    addWheel(-0.45, -0.85, 0.24);
+    addWheel(0.45, -0.85, 0.24);
+  } else if (kind === 'flat') {
+    add(new THREE.BoxGeometry(1.15, 0.18, 2.3), mats.woodDark, 0, 0.42, 0);
+    // Wrapped gifts + mini tree
+    add(new THREE.BoxGeometry(0.55, 0.45, 0.55), mats.red, -0.25, 0.75, 0.35);
+    add(new THREE.BoxGeometry(0.4, 0.55, 0.4), mats.green, 0.3, 0.8, -0.2);
+    add(new THREE.BoxGeometry(0.35, 0.35, 0.35), mats.gold, -0.15, 0.7, -0.55);
+    add(new THREE.ConeGeometry(0.35, 0.85, 8), mats.pine, 0.15, 1.05, 0.55);
+    add(new THREE.ConeGeometry(0.22, 0.35, 8), mats.snow, 0.15, 1.35, 0.55, 0, 0, 0, false);
+    add(new THREE.OctahedronGeometry(0.1, 0), mats.starGold, 0.15, 1.55, 0.55, 0, 0, 0, false);
+    addWheel(-0.42, 0.7, 0.22);
+    addWheel(0.42, 0.7, 0.22);
+    addWheel(-0.42, -0.7, 0.22);
+    addWheel(0.42, -0.7, 0.22);
+  } else {
+    // Caboose
+    add(new THREE.BoxGeometry(1.15, 0.2, 2.1), mats.woodDark, 0, 0.4, 0);
+    add(new THREE.BoxGeometry(1.2, 1.05, 2.05), mats.cabooseRed, 0, 1.0, 0);
+    add(new THREE.BoxGeometry(0.85, 0.7, 0.85), mats.cabooseRed, 0, 1.7, 0);
+    add(new THREE.BoxGeometry(1.28, 0.1, 2.15), mats.snow, 0, 1.58, 0, 0, 0, 0, false);
+    add(new THREE.BoxGeometry(0.95, 0.08, 0.95), mats.snow, 0, 2.08, 0, 0, 0, 0, false);
+    add(new THREE.BoxGeometry(0.55, 0.35, 0.08), mats.winGlow, 0, 1.75, 0.44, 0, 0, 0, false);
+    for (const side of [-1, 1]) {
+      add(new THREE.BoxGeometry(0.06, 0.38, 0.4), mats.winGlow, side * 0.62, 1.1, 0.35, 0, 0, 0, false);
+      add(new THREE.BoxGeometry(0.06, 0.38, 0.4), mats.winGlow, side * 0.62, 1.1, -0.35, 0, 0, 0, false);
+    }
+    addWheel(-0.42, 0.65, 0.24);
+    addWheel(0.42, 0.65, 0.24);
+    addWheel(-0.42, -0.65, 0.24);
+    addWheel(0.42, -0.65, 0.24);
+  }
+
+  g.userData.wheels = wheels;
+  return g;
+}
+
+function buildFestiveTrain(parent, batch, mats) {
+  const trackMeta = buildTrainTrack(batch, mats);
+  // Station sign (non-batched for unique material)
+  const board = new THREE.Mesh(new THREE.BoxGeometry(1.8, 0.7, 0.12), [
+    mats.gold, mats.gold, mats.gold, mats.gold, trackMeta.signMat, mats.woodDark,
+  ]);
+  board.position.set(trackMeta.station.x + 2.4, G + 2.55, trackMeta.station.z);
+  board.rotation.y = trackMeta.station.yaw;
+  parent.add(board);
+
+  const trainRoot = new THREE.Group();
+  trainRoot.name = 'AdventExpress';
+  parent.add(trainRoot);
+
+  const kinds = ['loco', 'coach', 'coach', 'flat', 'caboose'];
+  const cars = kinds.map((k) => {
+    const car = makeTrainCar(mats, k);
+    trainRoot.add(car);
+    return car;
+  });
+
+  // Steam puff particles from the stack
+  const steam = [];
+  const steamGeo = new THREE.SphereGeometry(0.18, 8, 6);
+  const steamMat = new THREE.MeshStandardMaterial({
+    color: 0xf2f6fa, transparent: true, opacity: 0.55, roughness: 1, depthWrite: false,
+  });
+
+  const carSpacing = 0.028; // fraction of loop
+  let t = 0;
+  const speed = 0.035; // loops per second
+
+  function placeCars(time) {
+    for (let i = 0; i < cars.length; i++) {
+      const ct = (time - i * carSpacing + 1) % 1;
+      const p = ellipsePoint(ct, TRAIN.cx, TRAIN.cz, TRAIN.rx, TRAIN.rz);
+      cars[i].position.set(p.x, G, p.z);
+      cars[i].rotation.y = p.yaw;
+      for (const w of cars[i].userData.wheels || []) {
+        w.rotation.x = time * Math.PI * 18;
+      }
+    }
+  }
+  placeCars(0);
+
+  function update(dt, active) {
+    if (!active) return;
+    t = (t + dt * speed) % 1;
+    placeCars(t);
+    // Steam puffs
+    if (Math.random() < dt * 8) {
+      const loco = cars[0];
+      const puff = new THREE.Mesh(steamGeo, steamMat.clone());
+      const stackLocal = new THREE.Vector3(0, 2.05, 0.85);
+      stackLocal.applyMatrix4(loco.matrixWorld);
+      puff.position.copy(stackLocal);
+      parent.add(puff);
+      steam.push({
+        mesh: puff,
+        life: 1.1,
+        vx: (Math.random() - 0.5) * 0.4,
+        vy: 1.2 + Math.random() * 0.8,
+        vz: (Math.random() - 0.5) * 0.4,
+      });
+    }
+    for (let i = steam.length - 1; i >= 0; i--) {
+      const s = steam[i];
+      s.life -= dt;
+      s.mesh.position.x += s.vx * dt;
+      s.mesh.position.y += s.vy * dt;
+      s.mesh.position.z += s.vz * dt;
+      s.mesh.scale.setScalar(1 + (1.1 - s.life) * 1.4);
+      s.mesh.material.opacity = Math.max(0, s.life * 0.5);
+      if (s.life <= 0) {
+        parent.remove(s.mesh);
+        s.mesh.material.dispose();
+        steam.splice(i, 1);
+      }
+    }
+  }
+
+  return { update, cars };
+}
+
+// ---- Outdoor Ice Rink (south lawn) --------------------------------------------------------
+const RINK = { cx: 38, cz: 261, hw: 7.2, hd: 5.4 };
+
+function makeSkater(mats, palette) {
+  const g = new THREE.Group();
+  const body = colorMat(palette, 0.65);
+  const add = (geo, mat, x, y, z, sx = 1, sy = 1, sz = 1) => {
+    const m = new THREE.Mesh(geo, mat);
+    m.position.set(x, y, z);
+    m.scale.set(sx, sy, sz);
+    m.castShadow = true;
+    g.add(m);
+    return m;
+  };
+  add(new THREE.SphereGeometry(0.14, 10, 8), colorMat(0xf0c8a8, 0.7), 0, 1.55, 0);
+  add(new THREE.CylinderGeometry(0.16, 0.18, 0.7, 10), body, 0, 1.05, 0);
+  // Arms
+  const leftArm = add(new THREE.CylinderGeometry(0.05, 0.05, 0.42, 8), body, -0.28, 1.15, 0);
+  const rightArm = add(new THREE.CylinderGeometry(0.05, 0.05, 0.42, 8), body, 0.28, 1.15, 0);
+  add(new THREE.CylinderGeometry(0.06, 0.07, 0.5, 8), colorMat(0x2a2e38, 0.7), -0.1, 0.45, 0);
+  add(new THREE.CylinderGeometry(0.06, 0.07, 0.5, 8), colorMat(0x2a2e38, 0.7), 0.1, 0.45, 0);
+  // Skate blades
+  add(new THREE.BoxGeometry(0.06, 0.04, 0.38), mats.railSteel, -0.1, 0.06, 0.02, 1, 1, 1);
+  add(new THREE.BoxGeometry(0.06, 0.04, 0.38), mats.railSteel, 0.1, 0.06, 0.02, 1, 1, 1);
+  // Scarf
+  add(new THREE.TorusGeometry(0.17, 0.04, 6, 10), mats.redVelvet, 0, 1.38, 0);
+  g.userData.leftArm = leftArm;
+  g.userData.rightArm = rightArm;
+  return g;
+}
+
+function buildIceRink(parent, batch, mats) {
+  const { cx, cz, hw, hd } = RINK;
+  // Glossy ice slab (slightly above grade so players can walk onto it)
+  const iceMesh = new THREE.Mesh(new THREE.BoxGeometry(hw * 2, 0.08, hd * 2), mats.ice);
+  iceMesh.position.set(cx, G + 0.05, cz);
+  iceMesh.receiveShadow = true;
+  parent.add(iceMesh);
+
+  // Snowbanks around the boards
+  for (const [sx, sz, sw, sd] of [
+    [0, -hd - 0.7, hw + 0.6, 0.7],
+    [0, hd + 0.7, hw + 0.6, 0.7],
+    [-hw - 0.7, 0, 0.7, hd + 0.4],
+    [hw + 0.7, 0, 0.7, hd + 0.4],
+  ]) {
+    batch.add(placed(new THREE.BoxGeometry(sw * 2, 0.55, sd * 2), cx + sx, G + 0.22, cz + sz), mats.snow, false);
+  }
+
+  // Wooden rink boards + top rail (leave a south entry gap)
+  for (let i = 0; i < 28; i++) {
+    const t = i / 28;
+    if (t > 0.42 && t < 0.58) continue; // entry gap on south side
+    const a = t * Math.PI * 2;
+    // Rounded-rect-ish ring using ellipse around rink
+    const px = cx + Math.cos(a) * (hw + 0.15);
+    const pz = cz + Math.sin(a) * (hd + 0.15);
+    const ang = a + Math.PI / 2;
+    batch.add(placed(new THREE.BoxGeometry(1.55, 0.85, 0.12), px, G + 0.5, pz, ang), mats.wood);
+    batch.add(placed(new THREE.BoxGeometry(1.55, 0.08, 0.14), px, G + 0.96, pz, ang), mats.woodDark);
+  }
+
+  // Corner posts with warm string-light spans
+  const posts = [
+    [cx - hw - 0.2, cz - hd - 0.2],
+    [cx + hw + 0.2, cz - hd - 0.2],
+    [cx + hw + 0.2, cz + hd + 0.2],
+    [cx - hw - 0.2, cz + hd + 0.2],
+  ];
+  posts.forEach(([px, pz], i) => {
+    batch.add(placed(new THREE.CylinderGeometry(0.08, 0.1, 3.2, 8), px, G + 1.6, pz), mats.iron);
+    batch.add(placed(new THREE.SphereGeometry(0.12, 8, 6), px, G + 3.25, pz), mats.warmGlow, false);
+    const [nx, nz] = posts[(i + 1) % 4];
+    for (let k = 1; k <= 7; k++) {
+      const f = k / 8;
+      const lx = px + (nx - px) * f;
+      const lz = pz + (nz - pz) * f;
+      const sag = Math.sin(f * Math.PI) * 0.45;
+      batch.add(placed(new THREE.SphereGeometry(0.08, 6, 5), lx, G + 3.05 - sag, lz), mats.twinkle[k % 4], false);
+    }
+  });
+
+  // Benches outside the north board
+  for (const bx of [-3.2, 3.2]) {
+    batch.add(placed(new THREE.BoxGeometry(1.8, 0.12, 0.45), cx + bx, G + 0.48, cz - hd - 1.6), mats.wood);
+    batch.add(placed(new THREE.BoxGeometry(1.8, 0.55, 0.1), cx + bx, G + 0.85, cz - hd - 1.85), mats.wood);
+    batch.add(placed(new THREE.BoxGeometry(0.12, 0.45, 0.12), cx + bx - 0.7, G + 0.25, cz - hd - 1.55), mats.woodDark);
+    batch.add(placed(new THREE.BoxGeometry(0.12, 0.45, 0.12), cx + bx + 0.7, G + 0.25, cz - hd - 1.55), mats.woodDark);
+  }
+  // Brazier for cocoa warmth
+  batch.add(placed(new THREE.CylinderGeometry(0.35, 0.42, 0.55, 10), cx, G + 0.35, cz - hd - 2.5), mats.iron);
+  batch.add(placed(new THREE.CylinderGeometry(0.28, 0.28, 0.2, 10), cx, G + 0.7, cz - hd - 2.5), mats.warmGlow, false);
+
+  // Soft rink light
+  const rinkLight = new THREE.PointLight(0xffd9a0, 28, 22, 1.5);
+  rinkLight.position.set(cx, G + 4.2, cz);
+  rinkLight.visible = false;
+  rinkLight.userData.baseIntensity = 28;
+  rinkLight.userData.baseDist = 22;
+  parent.add(rinkLight);
+
+  // Animated skaters
+  const palettes = [0xb0282f, 0x1e5c36, 0x264173, 0xc9a27a, 0x8f1e24];
+  const skaters = palettes.map((hex, i) => {
+    const s = makeSkater(mats, hex);
+    parent.add(s);
+    return {
+      mesh: s,
+      t: i / palettes.length,
+      speed: 0.08 + (i % 3) * 0.015,
+      radius: 0.55 + (i % 3) * 0.12,
+      armPhase: i * 1.3,
+    };
+  });
+
+  // Player can walk onto the ice — no solid collider over the surface.
+  // Soft edge colliders only on boards (except south entry).
+  addObb(cx, cz - hd - 0.2, hw + 0.4, 0.35, 0, G, G + 1.1);
+  addObb(cx - hw - 0.2, cz, 0.35, hd * 0.7, 0, G, G + 1.1);
+  addObb(cx + hw + 0.2, cz, 0.35, hd * 0.7, 0, G, G + 1.1);
+
+  function update(dt, phase, active) {
+    if (!active) return;
+    for (const sk of skaters) {
+      sk.t = (sk.t + dt * sk.speed) % 1;
+      const a = sk.t * Math.PI * 2;
+      const px = cx + Math.cos(a) * hw * sk.radius;
+      const pz = cz + Math.sin(a) * hd * sk.radius;
+      sk.mesh.position.set(px, G + 0.09, pz);
+      sk.mesh.rotation.y = a + Math.PI / 2;
+      // Gentle arm sway / lean
+      const sway = Math.sin(phase * 6 + sk.armPhase) * 0.35;
+      if (sk.mesh.userData.leftArm) sk.mesh.userData.leftArm.rotation.z = 0.6 + sway;
+      if (sk.mesh.userData.rightArm) sk.mesh.userData.rightArm.rotation.z = -0.6 - sway;
+      sk.mesh.rotation.z = Math.sin(phase * 5 + sk.armPhase) * 0.08;
+    }
+  }
+
+  return { update, light: rinkLight, skaters };
+}
+
 // ---- Falling Snow Particle System (active only near the Christmas Village) ----------------
 function buildSnowfall(parent) {
   const COUNT = 850;
@@ -1289,9 +1697,13 @@ export function buildChristmasVillage(scene) {
   ];
   chalets.forEach((c, i) => addChalet(root, batch, mats, c, i));
 
-  // 6. Santa's Sleigh & 4 Reindeer (North Lawn spotlight) + Festive Bandstand Gazebo (South Lawn)
-  addSantaSleigh(batch, mats, 35.5, 194.5, -0.18);
-  addFestiveGazebo(batch, mats, 38, 255.5);
+  // 6. Santa's Sleigh (just south of the Advent Express oval) + Gazebo west of the ice rink
+  addSantaSleigh(batch, mats, 35.5, 197.5, -0.18);
+  addFestiveGazebo(batch, mats, 18, 255.5);
+
+  // 6b. Festive Advent Express (north lawn) + outdoor ice rink (south lawn)
+  const train = buildFestiveTrain(root, batch, mats);
+  const rink = buildIceRink(root, batch, mats);
 
   // 7. Mischievous Animated Snowmen scattered along the drive-through lawns (throw snowballs at cars!)
   const snowmanSpecs = [
@@ -1315,9 +1727,11 @@ export function buildChristmasVillage(scene) {
     if (Math.abs(tz - VILLAGE.cz) < 16.5 && tx > -25 && tx < 102) return false;
     // Stay outside central roundabout & Advent house ring
     if (Math.hypot(tx - VILLAGE.cx, tz - VILLAGE.cz) < 38) return false;
-    // Stay clear of sleigh & gazebo
-    if (Math.hypot(tx - 38, tz - 194.5) < 9.5) return false;
-    if (Math.hypot(tx - 38, tz - 255.5) < 8.5) return false;
+    // Stay clear of sleigh, train oval, gazebo & ice rink
+    if (Math.hypot(tx - 38, tz - 197.5) < 9.5) return false;
+    if (Math.hypot(tx - TRAIN.cx, tz - TRAIN.cz) < Math.max(TRAIN.rx, TRAIN.rz) + 4) return false;
+    if (Math.hypot(tx - 18, tz - 255.5) < 8.5) return false;
+    if (Math.abs(tx - RINK.cx) < RINK.hw + 3 && Math.abs(tz - RINK.cz) < RINK.hd + 3) return false;
     return true;
   };
   let planted = 0;
@@ -1341,7 +1755,8 @@ export function buildChristmasVillage(scene) {
     [1, G + 5.2, VILLAGE.cz, 0xffd185, 36, 26],
     [75, G + 5.2, VILLAGE.cz, 0xffd185, 36, 26],
     [38, G + 4.8, 195, 0xffd796, 34, 24],
-    [38, G + 4.8, 255, 0xffd796, 34, 24],
+    [18, G + 4.8, 255, 0xffd796, 34, 24],
+    [TRAIN.cx, G + 4.2, TRAIN.cz, 0xffd185, 30, 22],
   ];
   const lights = lightSpecs.map(([lx, ly, lz, hex, intensity, dist]) => {
     const l = new THREE.PointLight(hex, intensity, dist, 1.45);
@@ -1352,6 +1767,7 @@ export function buildChristmasVillage(scene) {
     root.add(l);
     return l;
   });
+  lights.push(rink.light);
 
   // 10. Falling Snow Particles
   const snow = buildSnowfall(root);
@@ -1491,6 +1907,10 @@ export function buildChristmasVillage(scene) {
       }
     }
     snow.points.geometry.attributes.position.needsUpdate = true;
+
+    // Advent Express + ice skaters
+    train.update(dt, true);
+    rink.update(dt, phase, true);
 
     // ---- Snowmen tracking & snowball throws whenever driving a car through the village ----
     const car = garage?.car;
