@@ -26,6 +26,7 @@ import { Life } from './life.js';
 import { Pinball } from './pinball.js';
 import { Superhero } from './superhero.js';
 import { InflatableSanta, SANTA_SPOT } from './santa.js';
+import { HouseChristmasLights } from './house_lights.js';
 
 const canvas = document.getElementById('scene');
 // Phones and short windows skip MSAA and use a smaller shadow map; the fill rate of a 4096 soft map dominates there.
@@ -271,6 +272,7 @@ const superhero = new Superhero(scene, {
   },
 });
 const santa = new InflatableSanta(scene);
+const exteriorLights = new HouseChristmasLights(scene);
 focusShadows(player.pos, true);
 const garage = new Garage(scene, camera, player);
 const traffic = new Traffic(scene, camera, garage, player);
@@ -412,6 +414,7 @@ function setNight(on, toast = false) {
   planes.setNight(isNight);
   superhero.setNight(isNight);
   santa.setNight(isNight);
+  exteriorLights.setNight(isNight);
   focusShadows(player.pos, true);
 
   nightBtn.firstElementChild.textContent = isNight ? 'Day' : 'Night';
@@ -696,6 +699,7 @@ function frame() {
   planes.update(dt, player.pos, sound);
   roomba.update(dt, player.pos, sound);
   santa.update(dt);
+  exteriorLights.update(dt);
   santaShadowAccum += dt;
   if (santaShadowAccum >= 0.55 && Math.hypot(camera.position.x - SANTA_SPOT.x, camera.position.z - SANTA_SPOT.z) < 38) {
     santaShadowAccum = 0;
@@ -761,7 +765,7 @@ function frame() {
 renderer.setAnimationLoop(frame);
 
 // Exposed for debugging / automated checks from the console.
-window.__house = { scene, camera, renderer, player, superhero, santa, garage, traffic, parked, heli, sound, world, life, animals, planes, roomba, pinball, colliders, doors, THREE, setNight };
+window.__house = { scene, camera, renderer, player, superhero, santa, exteriorLights, garage, traffic, parked, heli, sound, world, life, animals, planes, roomba, pinball, colliders, doors, THREE, setNight };
 // Debug camera: __house.cam(x, y, z, lookX, lookY, lookZ) parks a free camera; __house.walk() resumes walking.
 const walkUpdate = player.update.bind(player);
 window.__house.cam = (x, y, z, tx, ty, tz) => {
