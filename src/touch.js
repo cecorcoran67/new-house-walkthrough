@@ -45,7 +45,7 @@ export function initTouch(player, canvas, stick) {
   stick.addEventListener('pointercancel', releaseStick);
 
   canvas.addEventListener('pointerdown', (e) => {
-    if (player.locked || look) return;
+    if (player.locked || look || document.body.classList.contains('menu-open')) return;
     look = { id: e.pointerId, x: e.clientX, y: e.clientY };
   });
   canvas.addEventListener('pointermove', (e) => {

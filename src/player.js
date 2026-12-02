@@ -29,6 +29,7 @@ export class Player {
     this.bob = 0;
 
     document.addEventListener('keydown', (e) => {
+      if (document.body.classList.contains('menu-open')) return;
       this.keys.add(e.code);
       if (['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.code)) e.preventDefault();
     });
@@ -51,7 +52,7 @@ export class Player {
   }
 
   lock() {
-    this.dom.requestPointerLock?.();
+    Promise.resolve(this.dom.requestPointerLock?.()).catch(() => {});
   }
 
   teleport(x, y, z, yaw = 0) {

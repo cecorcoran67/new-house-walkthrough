@@ -280,7 +280,8 @@ const parked = new Parked(scene, camera, garage, player);
 const heli = new Helipad(scene, camera, player);
 
 // ---- HUD -------------------------------------------------------------------
-const overlay = document.getElementById('overlay');
+const menuBtn = document.getElementById('menu-btn');
+const menuPanel = document.getElementById('menu-panel');
 const atlas = document.getElementById('atlas');
 const mapBtn = document.getElementById('map-btn');
 const placeLabel = document.getElementById('place');
@@ -296,9 +297,34 @@ setTouchMode(touchMode);
 // Touchscreen laptops: switch over the first time a finger is used.
 window.addEventListener('pointerdown', (e) => e.pointerType === 'touch' && setTouchMode(true), true);
 
+let menuOpen = false;
+function setMenuOpen(open, { restoreFocus = false } = {}) {
+  const next = !!open;
+  if (next && minimap.wide) closeAtlas();
+  if (next && player.locked) document.exitPointerLock?.();
+  menuOpen = next;
+  menuPanel.classList.toggle('hidden', !menuOpen);
+  menuPanel.setAttribute('aria-hidden', String(!menuOpen));
+  menuPanel.inert = !menuOpen;
+  menuBtn.setAttribute('aria-expanded', String(menuOpen));
+  menuBtn.setAttribute('aria-label', menuOpen ? 'Close menu' : 'Open menu');
+  document.body.classList.toggle('menu-open', menuOpen);
+  if (menuOpen) {
+    player.keys.clear();
+  } else if (restoreFocus) {
+    menuBtn.focus();
+  }
+}
+function closeMenu(opts) {
+  if (menuOpen) setMenuOpen(false, opts);
+}
+function toggleMenu() {
+  setMenuOpen(!menuOpen);
+}
+
 function enter() {
-  if (touchMode) overlay.classList.add('hidden');
-  else player.lock();
+  closeMenu();
+  if (!touchMode) player.lock();
 }
 document.getElementById('start').addEventListener('click', enter);
 document.getElementById('credit').textContent = `${attribution} · Sounds: freesound.org (CC0) · Textures: polyhaven.com (CC0) · Superhero base: Quaternius (CC0 1.0) · Advent Village: procedural Three.js (inspired by threejsassets.com/advent)`;
@@ -382,6 +408,7 @@ const soundBtn = document.getElementById('sound');
 function toggleSound() {
   sound.setMuted(!sound.muted);
   soundBtn.textContent = sound.muted ? 'Unmute sound' : 'Mute sound'; // names what a press will do
+  soundBtn.setAttribute('aria-pressed', String(sound.muted));
 }
 soundBtn.addEventListener('click', toggleSound);
 document.addEventListener('keydown', (e) => e.code === 'KeyM' && !e.repeat && toggleSound());
@@ -424,7 +451,7 @@ function setNight(on, toast = false) {
   if (toast) announce(isNight ? 'Night mode' : 'Day mode');
 }
 nightBtn.addEventListener('click', (e) => { e.stopPropagation(); setNight(!isNight, true); });
-nightCardBtn.addEventListener('click', () => setNight(!isNight));
+nightCardBtn.addEventListener('click', () => setNight(!isNight, true));
 document.addEventListener('keydown', (e) => e.code === 'KeyN' && !e.repeat && setNight(!isNight, true));
 
 // Playful melting windshield snow-splat when a snowman nails your car in first-person cockpit view
@@ -517,20 +544,32 @@ document.getElementById('atlas-map').addEventListener('click', (e) => {
 document.getElementById('atlas-map').style.cursor = 'crosshair';
 document.getElementById('atlas-map').title = 'Click to set a destination';
 
-document.getElementById('menu').addEventListener('click', () => overlay.classList.remove('hidden'));
+menuBtn.addEventListener('pointerdown', (e) => e.stopPropagation());
+menuBtn.addEventListener('click', (e) => {
+  e.stopPropagation();
+  toggleMenu();
+});
+menuPanel.addEventListener('pointerdown', (e) => e.stopPropagation());
+menuPanel.addEventListener('click', (e) => e.stopPropagation());
+document.addEventListener('click', (e) => {
+  if (!menuOpen) return;
+  if (menuPanel.contains(e.target) || menuBtn.contains(e.target)) return;
+  closeMenu();
+});
 canvas.addEventListener('click', () => {
   if (minimap.wide) return;
+  if (menuOpen) {
+    closeMenu();
+    return;
+  }
   touchMode || player.lock();
 });
 player.onLockChange = (locked) => {
-  if (minimap.wide) overlay.classList.add('hidden');
-  else overlay.classList.toggle('hidden', locked);
+  if (locked) closeMenu();
 };
 
-let overlayHeld = false;
 function openAtlas() {
-  overlayHeld = !overlay.classList.contains('hidden');
-  overlay.classList.add('hidden');
+  closeMenu();
   if (player.locked) document.exitPointerLock();
   minimap.wide = true;
   atlas.classList.remove('hidden');
@@ -545,8 +584,6 @@ function closeAtlas() {
   mapBtn.setAttribute('aria-expanded', 'false');
   mapBtn.setAttribute('aria-label', 'Open larger map');
   player.keys.clear();
-  if (overlayHeld) overlay.classList.remove('hidden');
-  overlayHeld = false;
   mapBtn.blur();
 }
 mapBtn.addEventListener('click', (e) => {
@@ -562,9 +599,13 @@ atlas.addEventListener('click', (e) => {
   if (e.target === atlas) closeAtlas();
 });
 document.addEventListener('keydown', (e) => {
-  if (e.code === 'Escape' && minimap.wide) {
+  if (e.code !== 'Escape') return;
+  if (minimap.wide) {
     e.preventDefault();
     closeAtlas();
+  } else if (menuOpen) {
+    e.preventDefault();
+    closeMenu({ restoreFocus: true });
   }
 });
 
@@ -621,6 +662,11 @@ SPOTS.forEach(([name, ...spot], i) => {
   const b = document.createElement('button');
   b.type = 'button';
   b.textContent = name;
+  if (i < 10) {
+    const k = document.createElement('kbd');
+    k.textContent = i < 9 ? String(i + 1) : '0';
+    b.append(k);
+  }
   const go = () => {
     if (pinball.playing) pinball.exit();
     garage.recall(); // step out of any car, and bring cars left out on the estate back home
@@ -769,7 +815,7 @@ window.__house = { scene, camera, renderer, player, superhero, santa, exteriorLi
 // Debug camera: __house.cam(x, y, z, lookX, lookY, lookZ) parks a free camera; __house.walk() resumes walking.
 const walkUpdate = player.update.bind(player);
 window.__house.cam = (x, y, z, tx, ty, tz) => {
-  overlay.classList.add('hidden');
+  closeMenu();
   player.update = () => {};
   camera.position.set(x, y, z);
   camera.lookAt(tx, ty, tz);

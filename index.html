@@ -12,6 +12,8 @@
         --hud-muted: #d6cbbb;
         --hud-accent: #e7a567;
         --hud-accent-fg: #1b1410;
+        --hud-border: rgba(214, 203, 187, 0.22);
+        --hud-surface: rgba(246, 241, 233, 0.08);
         --hud-radius: 12px;
         --hud-space-1: 8px;
         --hud-space-2: 16px;
@@ -88,9 +90,8 @@
         left: calc(var(--hud-space-2) + env(safe-area-inset-left));
         bottom: calc(var(--hud-space-2) + env(safe-area-inset-bottom));
       }
-      #overlay { z-index: 3; }
       /* Touch controls: only shown on touch screens (body.touch). */
-      #stick, #menu { display: none; }
+      #stick { display: none; }
       .touch #stick {
         display: grid; place-items: center; position: fixed; touch-action: none;
         left: calc(var(--hud-space-3) + env(safe-area-inset-left)); bottom: calc(var(--hud-space-3) + env(safe-area-inset-bottom));
@@ -105,10 +106,39 @@
       .hud-btn[hidden] { display: none; }
       .hud-btn kbd { font: inherit; color: var(--hud-muted); margin-left: var(--hud-space-1); }
       .touch .hud-btn kbd { display: none; }
-      .touch #menu {
-        display: block; position: fixed;
-        right: calc(var(--hud-space-2) + env(safe-area-inset-right)); top: calc(var(--hud-space-2) + env(safe-area-inset-top));
+      /* Hamburger menu toggle button: top-left beside Night/Day on desktop, top-right above minimap on touch. */
+      #menu-btn {
+        position: fixed; z-index: 8;
+        left: calc(var(--hud-space-2) + env(safe-area-inset-left));
+        top: calc(var(--hud-space-2) + env(safe-area-inset-top));
+        width: var(--hud-tap); height: var(--hud-tap); padding: 0;
+        display: inline-flex; align-items: center; justify-content: center;
+        border: 1px solid var(--hud-border); cursor: pointer;
+        -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px);
+        transition: border-color 0.15s ease, background 0.15s ease;
       }
+      .touch #menu-btn {
+        left: auto;
+        right: calc(var(--hud-space-2) + env(safe-area-inset-right));
+        top: calc(var(--hud-space-2) + env(safe-area-inset-top));
+      }
+      #menu-btn:hover, #menu-btn:focus-visible, #menu-btn[aria-expanded="true"] {
+        border-color: var(--hud-accent);
+      }
+      #menu-btn:focus-visible { outline: 2px solid var(--hud-accent); outline-offset: 2px; }
+      .hamburger-icon {
+        position: relative; width: 18px; height: 14px; display: block; pointer-events: none;
+      }
+      .hamburger-icon span {
+        position: absolute; left: 0; width: 100%; height: 2px; border-radius: 2px;
+        background: var(--hud-fg); transition: transform 0.2s ease, opacity 0.15s ease, top 0.2s ease;
+      }
+      .hamburger-icon span:nth-child(1) { top: 0; }
+      .hamburger-icon span:nth-child(2) { top: 6px; }
+      .hamburger-icon span:nth-child(3) { top: 12px; }
+      #menu-btn[aria-expanded="true"] .hamburger-icon span:nth-child(1) { top: 6px; transform: rotate(45deg); }
+      #menu-btn[aria-expanded="true"] .hamburger-icon span:nth-child(2) { opacity: 0; }
+      #menu-btn[aria-expanded="true"] .hamburger-icon span:nth-child(3) { top: 6px; transform: rotate(-45deg); }
       /* Car actions: bottom right, under the right thumb on a phone */
       #car {
         position: fixed; display: flex; gap: var(--hud-space-1);
@@ -121,37 +151,90 @@
       }
       .keys.for-touch, .touch .keys.for-keys { display: none; }
       .touch .keys.for-touch { display: grid; }
-      #overlay {
-        position: fixed; inset: 0; display: grid; overflow: auto; padding: var(--hud-space-2); box-sizing: border-box;
-        background: rgba(12, 10, 9, 0.45); transition: opacity 0.25s ease, visibility 0.25s;
+      /* Collapsible frosted-glass menu drawer */
+      #menu-panel {
+        position: fixed; z-index: 8;
+        left: calc(var(--hud-space-2) + env(safe-area-inset-left));
+        top: calc(var(--hud-space-2) + var(--hud-tap) + var(--hud-space-1) + env(safe-area-inset-top));
+        width: min(448px, calc(100vw - 2 * var(--hud-space-2) - env(safe-area-inset-left) - env(safe-area-inset-right)));
+        max-height: min(680px, calc(100dvh - var(--hud-tap) - 2 * var(--hud-space-2) - var(--hud-space-1) - 108px - env(safe-area-inset-top) - env(safe-area-inset-bottom)));
+        overflow-y: auto; overscroll-behavior: contain; box-sizing: border-box;
+        padding: 14px var(--hud-space-2); border-radius: var(--hud-radius);
+        background: var(--hud-bg); border: 1px solid var(--hud-border);
+        -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px);
+        box-shadow: 0 16px 40px rgba(0, 0, 0, 0.42);
+        transition: opacity 0.2s ease, transform 0.2s ease, visibility 0.2s;
+        scrollbar-width: thin; scrollbar-color: rgba(214, 203, 187, 0.35) transparent;
       }
-      #overlay.hidden { opacity: 0; visibility: hidden; pointer-events: none; }
-      .card {
-        max-width: 520px; box-sizing: border-box;
-        padding: var(--hud-space-3); border-radius: var(--hud-radius); background: var(--hud-bg);
-        -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px); margin: auto; /* auto margins centre it yet keep the top reachable when it scrolls */
+      .touch #menu-panel {
+        left: auto;
+        right: calc(var(--hud-space-2) + env(safe-area-inset-right));
+        max-height: calc(100dvh - var(--hud-tap) - 3 * var(--hud-space-2) - var(--hud-space-1) - env(safe-area-inset-top) - env(safe-area-inset-bottom));
       }
-      .card h1 { margin: 0 0 var(--hud-space-1); font-size: 22px; font-weight: 600; }
-      .card p { margin: 0 0 var(--hud-space-2); color: var(--hud-muted); line-height: 1.5; font-size: 15px; }
-      .keys { display: grid; grid-template-columns: auto 1fr; gap: var(--hud-space-1) var(--hud-space-2); margin: 0 0 var(--hud-space-2); font-size: 14px; }
-      .keys dt { font-weight: 600; white-space: nowrap; }
-      .keys dd { margin: 0; color: var(--hud-muted); }
-      #places { display: flex; flex-wrap: wrap; gap: var(--hud-space-1); margin: 0 0 var(--hud-space-3); }
+      #menu-panel.hidden {
+        opacity: 0; visibility: hidden; transform: translateY(-6px); pointer-events: none;
+      }
+      @media (max-height: 520px) {
+        #menu-panel {
+          max-height: calc(100dvh - var(--hud-tap) - 3 * var(--hud-space-2) - var(--hud-space-1) - env(safe-area-inset-top) - env(safe-area-inset-bottom));
+        }
+      }
+      .menu-header { margin-bottom: 10px; }
+      .menu-header h1 { margin: 0 0 4px; font-size: 17px; font-weight: 600; letter-spacing: 0.01em; }
+      .menu-header p { margin: 0; color: var(--hud-muted); line-height: 1.4; font-size: 13px; }
+      .menu-section {
+        margin-top: 12px; padding-top: 12px;
+        border-top: 1px solid rgba(214, 203, 187, 0.14);
+      }
+      .menu-section-title {
+        margin: 0 0 6px; font-size: 11px; font-weight: 600;
+        letter-spacing: 0.09em; text-transform: uppercase; color: var(--hud-muted);
+      }
+      .quick-actions { display: grid; grid-template-columns: 1fr 1fr; gap: var(--hud-space-1); }
+      .keys { display: grid; grid-template-columns: auto 1fr; gap: 5px 12px; margin: 0; font-size: 12.5px; align-items: baseline; }
+      .keys dt {
+        font-weight: 600; white-space: nowrap; font-size: 11.5px; color: var(--hud-fg);
+        background: var(--hud-surface); border: 1px solid var(--hud-border);
+        border-radius: 6px; padding: 1px 6px; justify-self: start;
+      }
+      .keys dd { margin: 0; color: var(--hud-muted); line-height: 1.38; }
+      #places { display: flex; flex-wrap: wrap; gap: 6px; margin: 0; }
       #places button, #sound, #night-card {
-        min-height: var(--hud-tap); padding: 0 var(--hud-space-2); border: 1px solid var(--hud-muted); border-radius: var(--hud-radius);
-        background: transparent; color: var(--hud-fg); font: 14px var(--hud-font); cursor: pointer;
+        min-height: 32px; padding: 0 10px; border: 1px solid var(--hud-border); border-radius: 9px;
+        background: var(--hud-surface); color: var(--hud-fg); font: 500 13px var(--hud-font); cursor: pointer;
+        transition: border-color 0.15s ease, background 0.15s ease;
       }
-      #places button:hover, #places button:focus-visible, #sound:hover, #sound:focus-visible, #night-card:hover, #night-card:focus-visible { border-color: var(--hud-accent); outline: 2px solid var(--hud-fg); outline-offset: 2px; }
-      .card footer { display: flex; align-items: center; justify-content: space-between; gap: var(--hud-space-1); margin-top: var(--hud-space-2); flex-wrap: wrap; }
-      .card #credit { margin: 0; font-size: 12px; flex: 1 1 220px; }
-      .footer-actions { display: flex; gap: var(--hud-space-1); flex: none; }
-      #sound, #night-card { flex: none; }
+      .touch #places button, .touch #sound, .touch #night-card { min-height: var(--hud-tap); }
+      #places button kbd { font: 600 11px var(--hud-font); color: var(--hud-muted); margin-left: 5px; opacity: 0.85; }
+      .touch #places button kbd { display: none; }
+      #sound[aria-pressed="true"], #night-card[aria-pressed="true"] {
+        border-color: var(--hud-accent); background: rgba(231, 165, 103, 0.16);
+      }
+      #places button:hover, #places button:focus-visible, #sound:hover, #sound:focus-visible, #night-card:hover, #night-card:focus-visible {
+        border-color: var(--hud-accent); background: rgba(231, 165, 103, 0.14);
+      }
+      #places button:focus-visible, #sound:focus-visible, #night-card:focus-visible {
+        outline: 2px solid var(--hud-fg); outline-offset: 2px;
+      }
+      #menu-panel footer {
+        margin-top: 12px; padding-top: 10px;
+        border-top: 1px solid rgba(214, 203, 187, 0.14);
+      }
+      #menu-panel #credit { margin: 0; font-size: 11px; line-height: 1.4; color: var(--hud-muted); opacity: 0.85; }
       #night-btn {
-        position: fixed; z-index: 4; left: calc(var(--hud-space-2) + env(safe-area-inset-left));
+        position: fixed; z-index: 4;
+        left: calc(var(--hud-space-2) + var(--hud-tap) + var(--hud-space-1) + env(safe-area-inset-left));
         top: calc(var(--hud-space-2) + env(safe-area-inset-top)); cursor: pointer;
+        border: 1px solid var(--hud-border);
+        -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px);
+        transition: border-color 0.15s ease;
       }
-      .touch #night-btn { top: calc(var(--hud-space-2) + 88px + env(safe-area-inset-top)); }
-      #night-btn:hover, #night-btn:focus-visible { outline: 2px solid var(--hud-accent); outline-offset: 2px; }
+      .touch #night-btn {
+        left: calc(var(--hud-space-2) + env(safe-area-inset-left));
+        top: calc(var(--hud-space-2) + 88px + env(safe-area-inset-top));
+      }
+      #night-btn:hover { border-color: var(--hud-accent); }
+      #night-btn:focus-visible { border-color: var(--hud-accent); outline: 2px solid var(--hud-accent); outline-offset: 2px; }
       #splats { position: fixed; inset: 0; pointer-events: none; z-index: 2; overflow: hidden; }
       .snow-splat {
         position: absolute; border-radius: 50%;
@@ -162,8 +245,8 @@
         transition: transform 0.14s ease-out, opacity 1.6s ease-in, top 1.8s ease-in;
       }
       #start {
-        width: 100%; padding: 12px var(--hud-space-2); border: 0; border-radius: var(--hud-radius);
-        background: var(--hud-accent); color: var(--hud-accent-fg); font: 600 16px var(--hud-font); cursor: pointer;
+        width: 100%; min-height: 36px; padding: 8px var(--hud-space-2); border: 0; border-radius: 9px;
+        background: var(--hud-accent); color: var(--hud-accent-fg); font: 600 14px var(--hud-font); cursor: pointer;
       }
       #start:hover, #start:focus-visible { filter: brightness(1.08); outline: 2px solid var(--hud-fg); outline-offset: 2px; }
     </style>
@@ -172,6 +255,9 @@
     <canvas id="scene"></canvas>
     <div id="splats" aria-hidden="true"></div>
     <div id="crosshair" aria-hidden="true"></div>
+    <button id="menu-btn" class="hud-btn" type="button" aria-label="Open menu" aria-expanded="false" aria-controls="menu-panel">
+      <span class="hamburger-icon" aria-hidden="true"><span></span><span></span><span></span></span>
+    </button>
     <button id="night-btn" class="hud-btn" type="button" aria-pressed="false"><span>Night</span><kbd>N</kbd></button>
       <div id="room"><span id="place" role="status" aria-live="polite">Garden</span><span id="meters" aria-hidden="true"></span></div>
     <div id="haul" role="status">Souvenirs 0/20</div>
@@ -187,7 +273,6 @@
     </div>
     <button id="flip-l" class="hud-btn" type="button" hidden>Left</button>
     <div id="stick" aria-label="Walk joystick"><i></i></div>
-    <button id="menu" class="hud-btn" type="button">Menu</button>
     <div id="car">
       <button id="view" class="hud-btn" type="button" hidden>Change view<kbd>C</kbd></button>
       <button id="climb" class="hud-btn" type="button" hidden>Climb</button>
@@ -198,10 +283,25 @@
       <button id="flip-r" class="hud-btn" type="button" hidden>Right</button>
       <button id="act" class="hud-btn" type="button" hidden><span></span><kbd>E</kbd></button>
     </div>
-    <div id="overlay">
-      <div class="card">
+    <aside id="menu-panel" class="hidden" aria-label="Walkthrough menu" aria-hidden="true" inert>
+      <div class="menu-header">
         <h1>Walk through the house</h1>
         <p>Doors open as you approach and you can walk straight through them. Take a car or the golf cart from the carport, or the moped on the drive, then drive the streets, follow the GPS, and hunt the gold souvenirs around Los Reyes and the Pacific.</p>
+      </div>
+      <button id="start" type="button">Enter the house</button>
+      <section class="menu-section" aria-label="Quick actions">
+        <h2 class="menu-section-title">Quick actions</h2>
+        <div class="quick-actions">
+          <button id="night-card" type="button" aria-pressed="false">Night mode</button>
+          <button id="sound" type="button" aria-pressed="false">Mute sound</button>
+        </div>
+      </section>
+      <section class="menu-section" aria-label="Jump to a place">
+        <h2 class="menu-section-title">Jump to a place</h2>
+        <div id="places" role="group" aria-label="Jump to a place"></div>
+      </section>
+      <section class="menu-section" aria-label="Controls and shortcuts">
+        <h2 class="menu-section-title">Controls &amp; shortcuts</h2>
         <dl class="keys for-keys">
           <dt>W A S D</dt><dd>Walk (arrow keys also work)</dd>
           <dt>Mouse</dt><dd>Look around</dd>
@@ -214,8 +314,8 @@
           <dt>K</dt><dd>Next radio station (in a car)</dd>
           <dt>H</dt><dd>Horn</dd>
           <dt>Mini map</dt><dd>Click it for a larger view; click the large map to set a GPS destination</dd>
-          <dt>1 – 9</dt><dd>Jump to one of the places below</dd>
-          <dt>Esc</dt><dd>Close the large map, or release the mouse</dd>
+          <dt>1 – 9, 0</dt><dd>Jump to one of the places above</dd>
+          <dt>Esc</dt><dd>Close the menu or large map, or release the mouse</dd>
         </dl>
         <dl class="keys for-touch">
           <dt>Joystick</dt><dd>Push up or down to walk, sideways to turn</dd>
@@ -225,19 +325,13 @@
           <dt>Pinball</dt><dd>Upstairs lounge. Tap Play, then Left, Right, and Launch</dd>
           <dt>Mini map</dt><dd>Tap it for a larger view; tap the large map to set a GPS destination</dd>
           <dt>Radio / Horn</dt><dd>While driving</dd>
-          <dt>Menu</dt><dd>Come back to this screen</dd>
+          <dt>Menu</dt><dd>Tap ☰ to open or close this menu</dd>
         </dl>
-        <div id="places" role="group" aria-label="Jump to a place"></div>
-        <button id="start" type="button">Enter the house</button>
-        <footer>
-          <p id="credit"></p>
-          <div class="footer-actions">
-            <button id="night-card" type="button" aria-pressed="false">Night mode</button>
-            <button id="sound" type="button">Mute sound</button>
-          </div>
-        </footer>
-      </div>
-    </div>
+      </section>
+      <footer>
+        <p id="credit"></p>
+      </footer>
+    </aside>
     <script type="module" src="/src/main.js"></script>
   </body>
 </html>
