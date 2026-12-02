@@ -25,6 +25,7 @@ import { beachAt } from './coast.js';
 import { Life } from './life.js';
 import { Pinball } from './pinball.js';
 import { Superhero } from './superhero.js';
+import { InflatableSanta, SANTA_SPOT } from './santa.js';
 
 const canvas = document.getElementById('scene');
 // Phones and short windows skip MSAA and use a smaller shadow map; the fill rate of a 4096 soft map dominates there.
@@ -269,6 +270,8 @@ const superhero = new Superhero(scene, {
     focusShadows(player.pos, true);
   },
 });
+const santa = new InflatableSanta(scene);
+focusShadows(player.pos, true);
 const garage = new Garage(scene, camera, player);
 const traffic = new Traffic(scene, camera, garage, player);
 const parked = new Parked(scene, camera, garage, player);
@@ -408,6 +411,7 @@ function setNight(on, toast = false) {
   world.setNight(isNight);
   planes.setNight(isNight);
   superhero.setNight(isNight);
+  santa.setNight(isNight);
   focusShadows(player.pos, true);
 
   nightBtn.firstElementChild.textContent = isNight ? 'Day' : 'Night';
@@ -659,6 +663,7 @@ window.addEventListener('resize', () => {
 // ---- Loop ------------------------------------------------------------------
 const clock = new THREE.Clock();
 let lastRoom = '';
+let santaShadowAccum = 0;
 renderer.shadowMap.autoUpdate = false;
 function frame() {
   const dt = Math.min(clock.getDelta(), 0.05);
@@ -690,6 +695,12 @@ function frame() {
   animals.update(dt, player, garage, sound);
   planes.update(dt, player.pos, sound);
   roomba.update(dt, player.pos, sound);
+  santa.update(dt);
+  santaShadowAccum += dt;
+  if (santaShadowAccum >= 0.55 && Math.hypot(camera.position.x - SANTA_SPOT.x, camera.position.z - SANTA_SPOT.z) < 38) {
+    santaShadowAccum = 0;
+    renderer.shadowMap.needsUpdate = true;
+  }
   // Keep live vehicle headlight SpotLight mounted on the driven vehicle's nose at night
   if (isNight && garage.car) {
     const car = garage.car;
@@ -750,7 +761,7 @@ function frame() {
 renderer.setAnimationLoop(frame);
 
 // Exposed for debugging / automated checks from the console.
-window.__house = { scene, camera, renderer, player, superhero, garage, traffic, parked, heli, sound, world, life, animals, planes, roomba, pinball, colliders, doors, THREE, setNight };
+window.__house = { scene, camera, renderer, player, superhero, santa, garage, traffic, parked, heli, sound, world, life, animals, planes, roomba, pinball, colliders, doors, THREE, setNight };
 // Debug camera: __house.cam(x, y, z, lookX, lookY, lookZ) parks a free camera; __house.walk() resumes walking.
 const walkUpdate = player.update.bind(player);
 window.__house.cam = (x, y, z, tx, ty, tz) => {
